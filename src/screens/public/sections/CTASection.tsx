@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useWebsiteCopy } from '../../../hooks/useWebsiteCopy';
+import { DEFAULT_WEBSITE_COPY } from '../../../services/websiteCopy/websiteCopy.service';
 import { CtaSectionCopy } from '../../../types/websiteCopy';
 
 interface CTASectionProps {
@@ -35,9 +36,14 @@ function AnglicanCrossMark({ className = 'w-5 h-5' }: { className?: string }) {
   );
 }
 
+const pickText = (value?: string, fallback = ''): string => {
+  if (value && value.trim().length > 0) return value;
+  return fallback && fallback.trim().length > 0 ? fallback : '';
+};
+
 export default function CTASection({ ctaContent }: CTASectionProps = {}) {
   const { cta: fallbackCta } = useWebsiteCopy();
-  const cta = ctaContent ?? fallbackCta;
+  const rawCta = ctaContent ?? fallbackCta;
   const shouldReduceMotion = useReducedMotion();
 
   const canAnimateInView =
@@ -45,8 +51,12 @@ export default function CTASection({ ctaContent }: CTASectionProps = {}) {
     typeof window !== 'undefined' &&
     typeof window.IntersectionObserver === 'function';
 
-  const headingLines = (cta?.heading ?? '').split('\n');
-  const textParagraphs = (cta?.text ?? '').split('\n\n').filter((p) => p.trim().length > 0);
+  const heading = pickText(rawCta?.heading, DEFAULT_WEBSITE_COPY.cta.heading);
+  const text = pickText(rawCta?.text, DEFAULT_WEBSITE_COPY.cta.text);
+  const ctaButtonText = pickText(rawCta?.ctaButtonText, DEFAULT_WEBSITE_COPY.cta.ctaButtonText);
+
+  const headingLines = heading.split('\n').filter((line) => line.trim().length > 0);
+  const textParagraphs = text.split('\n\n').filter((p) => p.trim().length > 0);
 
   const handleVisitClick = useCallback((event: React.MouseEvent<HTMLAnchorElement>) => {
     const visitEl =
@@ -91,18 +101,20 @@ export default function CTASection({ ctaContent }: CTASectionProps = {}) {
           </div>
 
           <div className="space-y-4">
-            <h2
-              id="cta-heading"
-              className="font-sans font-bold text-[36px] sm:text-[46px] md:text-[52px] lg:text-[58px] text-[#FFFFFF] leading-[1.08] tracking-[-0.03em]"
-              style={{ textWrap: 'balance' }}
-            >
-              {headingLines.map((line, idx) => (
-                <React.Fragment key={idx}>
-                  {line}
-                  {idx < headingLines.length - 1 && <br />}
-                </React.Fragment>
-              ))}
-            </h2>
+            {headingLines.length > 0 && (
+              <h2
+                id="cta-heading"
+                className="font-sans font-bold text-[36px] sm:text-[46px] md:text-[52px] lg:text-[58px] text-[#FFFFFF] leading-[1.08] tracking-[-0.03em]"
+                style={{ textWrap: 'balance' }}
+              >
+                {headingLines.map((line, idx) => (
+                  <React.Fragment key={idx}>
+                    {line}
+                    {idx < headingLines.length - 1 && <br />}
+                  </React.Fragment>
+                ))}
+              </h2>
+            )}
 
             <div className="flex items-center justify-center gap-2 pt-1" aria-hidden="true">
               <span className="h-[2px] w-12 bg-[#5B0617]" />
@@ -111,29 +123,33 @@ export default function CTASection({ ctaContent }: CTASectionProps = {}) {
             </div>
           </div>
 
-          <div className="font-body-reading text-[17px] sm:text-[19px] lg:text-[20px] text-[#F3E8EA]/90 leading-[1.7] max-w-[56ch] space-y-3">
-            {textParagraphs.map((paragraph, index) => (
-              <p key={index}>{paragraph}</p>
-            ))}
-          </div>
+          {textParagraphs.length > 0 && (
+            <div className="font-body-reading text-[17px] sm:text-[19px] lg:text-[20px] text-[#F3E8EA]/90 leading-[1.7] max-w-[56ch] space-y-3">
+              {textParagraphs.map((paragraph, index) => (
+                <p key={index}>{paragraph}</p>
+              ))}
+            </div>
+          )}
 
           {/* Action Button Pair: Primary Portal CTA + Verified Anchor Secondary CTA */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mt-2 w-full max-w-md">
-            <Link
-              to="/portal"
-              data-testid="cta-portal-button"
-              className="group w-full sm:w-auto inline-flex items-center justify-center gap-3 min-h-[48px] px-8 py-3.5 rounded-[4px] bg-[#FFFFFF] hover:bg-[#F3E8EA] text-[#430411] font-sans text-[15px] font-bold tracking-[-0.01em] transition-colors duration-150 shadow-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#B99A68]"
-            >
-              <span>{cta?.ctaButtonText ?? ''}</span>
-              <ArrowRight
-                className={
-                  shouldReduceMotion
-                    ? 'w-4 h-4 text-[#5B0617]'
-                    : 'w-4 h-4 text-[#5B0617] transition-transform duration-150 group-hover:translate-x-0.5'
-                }
-                aria-hidden="true"
-              />
-            </Link>
+            {ctaButtonText && (
+              <Link
+                to="/portal"
+                data-testid="cta-portal-button"
+                className="group w-full sm:w-auto inline-flex items-center justify-center gap-3 min-h-[48px] px-8 py-3.5 rounded-[4px] bg-[#FFFFFF] hover:bg-[#F3E8EA] text-[#430411] font-sans text-[15px] font-bold tracking-[-0.01em] transition-colors duration-150 shadow-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#B99A68]"
+              >
+                <span>{ctaButtonText}</span>
+                <ArrowRight
+                  className={
+                    shouldReduceMotion
+                      ? 'w-4 h-4 text-[#5B0617]'
+                      : 'w-4 h-4 text-[#5B0617] transition-transform duration-150 group-hover:translate-x-0.5'
+                  }
+                  aria-hidden="true"
+                />
+              </Link>
+            )}
 
             <a
               href="#visit"

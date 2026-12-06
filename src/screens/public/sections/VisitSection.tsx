@@ -4,9 +4,11 @@
  */
 
 import React, { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { ArrowRight, MapPin, Plus } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useWebsiteCopy } from '../../../hooks/useWebsiteCopy';
+import { DEFAULT_WEBSITE_COPY } from '../../../services/websiteCopy/websiteCopy.service';
 import { VisitSectionCopy } from '../../../types/websiteCopy';
 import { useMediaPlacements } from '../../../hooks/useMediaPlacement';
 import { ImageWithFallback } from '../../../components/common/ImageWithFallback';
@@ -61,11 +63,17 @@ function selectVisitPhoto(
   return asset?.url ? asset : null;
 }
 
+const pickText = (value?: string, fallback = ''): string => {
+  if (value && value.trim().length > 0) return value;
+  return fallback && fallback.trim().length > 0 ? fallback : '';
+};
+
 export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
   const { visit: fallbackVisit } = useWebsiteCopy();
-  const visit = visitContent ?? fallbackVisit;
+  const rawVisit = visitContent ?? fallbackVisit;
   const { placements } = useMediaPlacements([VISIT_PLACEMENT_KEY]);
   const shouldReduceMotion = useReducedMotion();
+  const isInRouter = useInRouterContext();
   const faqBaseId = useId();
   const [openFaqId, setOpenFaqId] = useState<string | null>('background');
   const faqButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -79,44 +87,60 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
   const optimizedImageUrl = buildVisitImageSrc(visitPhotoAsset?.url);
   const imageAlt = visitPhotoAsset?.altText?.trim() || DEFAULT_VISIT_IMAGE_ALT;
 
-  const introParagraphs = (visit?.introText ?? '')
+  const headline = pickText(rawVisit?.headline, DEFAULT_WEBSITE_COPY.visit.headline);
+  const subheading = pickText(rawVisit?.subheading, DEFAULT_WEBSITE_COPY.visit.subheading);
+  const introText = pickText(rawVisit?.introText, DEFAULT_WEBSITE_COPY.visit.introText);
+  const visitHeadline = pickText(rawVisit?.visitHeadline, DEFAULT_WEBSITE_COPY.visit.visitHeadline);
+  const visitSubheading = pickText(rawVisit?.visitSubheading, DEFAULT_WEBSITE_COPY.visit.visitSubheading);
+  const locationName = pickText(rawVisit?.locationName, DEFAULT_WEBSITE_COPY.visit.locationName);
+  const mainGatheringName = pickText(
+    rawVisit?.mainGatheringName,
+    DEFAULT_WEBSITE_COPY.visit.mainGatheringName
+  );
+  const serviceTime = pickText(rawVisit?.serviceTime, DEFAULT_WEBSITE_COPY.visit.serviceTime);
+
+  const introParagraphs = introText
     .split('\n')
     .filter((p) => p.trim().length > 0);
 
-  const rawVenue = visit?.serviceVenue?.trim();
+  const rawVenue = rawVisit?.serviceVenue?.trim();
   const isVenueUnconfirmed =
     !rawVenue ||
     rawVenue.toUpperCase() === 'TBD' ||
     rawVenue.toUpperCase().includes('TBD (OFFICIAL VENUE)');
 
-  const rawTime = visit?.serviceTime?.trim();
-  const isTimeAvailable = Boolean(rawTime);
+  const isTimeAvailable = Boolean(serviceTime.trim());
 
   const steps = [
     {
       number: '01',
-      title: visit?.step1Title ?? '',
-      desc: visit?.step1Desc ?? '',
+      title: pickText(rawVisit?.step1Title, DEFAULT_WEBSITE_COPY.visit.step1Title),
+      desc: pickText(rawVisit?.step1Desc, DEFAULT_WEBSITE_COPY.visit.step1Desc),
     },
     {
       number: '02',
-      title: visit?.step2Title ?? '',
-      desc: visit?.step2Desc ?? '',
+      title: pickText(rawVisit?.step2Title, DEFAULT_WEBSITE_COPY.visit.step2Title),
+      desc: pickText(rawVisit?.step2Desc, DEFAULT_WEBSITE_COPY.visit.step2Desc),
     },
     {
       number: '03',
-      title: visit?.step3Title ?? '',
-      desc: visit?.step3Desc ?? '',
+      title: pickText(rawVisit?.step3Title, DEFAULT_WEBSITE_COPY.visit.step3Title),
+      desc: pickText(rawVisit?.step3Desc, DEFAULT_WEBSITE_COPY.visit.step3Desc),
     },
   ];
 
   const visitorFaqs = useMemo(() => {
-    const gatheringLabel = visit?.mainGatheringName?.trim() || 'Sunday Worship Service';
-    const locationLabel = visit?.locationName?.trim() || 'Federal University of Technology, Akure';
-    const timeLabel = isTimeAvailable ? rawTime : 'our scheduled service time';
+    const gatheringLabel = mainGatheringName || 'Sunday Worship Service';
+    const locationLabel = locationName || 'Federal University of Technology, Akure';
+    const timeLabel = isTimeAvailable ? serviceTime : 'our scheduled service time';
+    const venueIncludesLocation =
+      Boolean(rawVenue && locationLabel) &&
+      rawVenue!.toLowerCase().includes(locationLabel.toLowerCase());
     const venueNote = isVenueUnconfirmed
       ? 'The confirmed campus venue is shared directly through fellowship channels — please reach out via our official channels in the footer before arriving.'
-      : `We currently meet at ${rawVenue} (${locationLabel}).`;
+      : venueIncludesLocation
+        ? `We currently meet at ${rawVenue}.`
+        : `We currently meet at ${rawVenue} (${locationLabel}).`;
 
     return [
       {
@@ -130,7 +154,7 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
         id: 'gathering-details',
         index: '02',
         question: `When and where does ${gatheringLabel} hold?`,
-        answer: `${gatheringLabel} holds at ${timeLabel} on ${locationLabel}. ${venueNote}`,
+        answer: `${gatheringLabel} holds at ${timeLabel} at ${locationLabel}. ${venueNote}`,
       },
       {
         id: 'weekly-schedule',
@@ -152,10 +176,10 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
       },
     ];
   }, [
-    visit?.mainGatheringName,
-    visit?.locationName,
+    mainGatheringName,
+    locationName,
     isTimeAvailable,
-    rawTime,
+    serviceTime,
     isVenueUnconfirmed,
     rawVenue,
   ]);
@@ -235,40 +259,46 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
                 First Time at ASF?
               </span>
 
-              <h2
-                id="visit-heading"
-                className="font-sans font-bold text-[34px] sm:text-[40px] md:text-[44px] lg:text-[50px] text-[#242326] leading-[1.06] tracking-[-0.03em]"
-                style={{ textWrap: 'balance' }}
-              >
-                {visit?.headline ?? ''}
-              </h2>
+              {headline && (
+                <h2
+                  id="visit-heading"
+                  className="font-sans font-bold text-[34px] sm:text-[40px] md:text-[44px] lg:text-[50px] text-[#242326] leading-[1.06] tracking-[-0.03em]"
+                  style={{ textWrap: 'balance' }}
+                >
+                  {headline}
+                </h2>
+              )}
 
               <div className="flex items-center gap-2" aria-hidden="true">
                 <span className="h-[2px] w-12 bg-[#5B0617]" />
                 <span className="h-[2px] w-4 bg-[#B99A68]" />
               </div>
 
-              <p className="font-body-reading italic text-[19px] sm:text-[22px] text-[#430411] leading-[1.35] max-w-[50ch]">
-                {visit?.subheading ?? ''}
-              </p>
+              {subheading && (
+                <p className="font-body-reading italic text-[19px] sm:text-[22px] text-[#430411] leading-[1.35] max-w-[50ch]">
+                  {subheading}
+                </p>
+              )}
 
-              <div className="font-sans text-[15px] sm:text-[16px] text-[#242326]/85 leading-[1.7] space-y-3.5 max-w-[52ch]">
-                {introParagraphs.map((paragraph, index) => {
-                  const isLast = index === introParagraphs.length - 1;
-                  return (
-                    <p
-                      key={index}
-                      className={
-                        isLast
-                          ? 'font-bold text-[#242326] text-[17px] sm:text-[18px] pt-1'
-                          : ''
-                      }
-                    >
-                      {paragraph}
-                    </p>
-                  );
-                })}
-              </div>
+              {introParagraphs.length > 0 && (
+                <div className="font-sans text-[15px] sm:text-[16px] text-[#242326]/85 leading-[1.7] space-y-3.5 max-w-[52ch]">
+                  {introParagraphs.map((paragraph, index) => {
+                    const isLast = index === introParagraphs.length - 1;
+                    return (
+                      <p
+                        key={index}
+                        className={
+                          isLast
+                            ? 'font-bold text-[#242326] text-[17px] sm:text-[18px] pt-1'
+                            : ''
+                        }
+                      >
+                        {paragraph}
+                      </p>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Hairline 3-Step Visitor Sequence */}
@@ -283,12 +313,16 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
                     <span className="font-mono tabular-nums text-[13px] font-semibold tracking-[0.16em] text-[#5B0617]">
                       {step.number}
                     </span>
-                    <h3 className="font-sans font-bold text-[17px] text-[#242326] tracking-[-0.01em]">
-                      {step.title}
-                    </h3>
-                    <p className="font-sans text-[13.5px] text-[#77716D] leading-[1.55]">
-                      {step.desc}
-                    </p>
+                    {step.title && (
+                      <h3 className="font-sans font-bold text-[17px] text-[#242326] tracking-[-0.01em]">
+                        {step.title}
+                      </h3>
+                    )}
+                    {step.desc && (
+                      <p className="font-sans text-[13.5px] text-[#77716D] leading-[1.55]">
+                        {step.desc}
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -323,45 +357,53 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
                   </span>
                 </div>
 
-                <h3 className="font-body-reading font-semibold text-[26px] sm:text-[28px] text-[#242326] leading-[1.18] tracking-[-0.015em]">
-                  {visit?.visitHeadline ?? ''}
-                </h3>
+                {visitHeadline && (
+                  <h3 className="font-body-reading font-semibold text-[26px] sm:text-[28px] text-[#242326] leading-[1.18] tracking-[-0.015em]">
+                    {visitHeadline}
+                  </h3>
+                )}
 
-                <p className="font-sans text-[14.5px] text-[#242326]/80 leading-[1.65]">
-                  {visit?.visitSubheading ?? ''}
-                </p>
+                {visitSubheading && (
+                  <p className="font-sans text-[14.5px] text-[#242326]/80 leading-[1.65]">
+                    {visitSubheading}
+                  </p>
+                )}
               </div>
 
               {/* Hairline Divider List of Verified Facts */}
               <div className="border-t border-[#E8E2DC] divide-y divide-[#E8E2DC] space-y-4 pt-2">
-                <div className="pt-4 flex items-start justify-between gap-4">
-                  <div>
-                    <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#77716D]">
-                      Location
-                    </p>
-                    <p
-                      data-testid="visit-location-name"
-                      className="font-sans font-medium text-[15px] text-[#242326] flex items-center gap-2 mt-1"
-                    >
-                      <MapPin className="w-4 h-4 text-[#5B0617] shrink-0" aria-hidden="true" />
-                      <span>{visit?.locationName ?? ''}</span>
-                    </p>
+                {locationName && (
+                  <div className="pt-4 flex items-start justify-between gap-4">
+                    <div>
+                      <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#77716D]">
+                        Location
+                      </p>
+                      <p
+                        data-testid="visit-location-name"
+                        className="font-sans font-medium text-[15px] text-[#242326] flex items-center gap-2 mt-1"
+                      >
+                        <MapPin className="w-4 h-4 text-[#5B0617] shrink-0" aria-hidden="true" />
+                        <span>{locationName}</span>
+                      </p>
+                    </div>
                   </div>
-                </div>
+                )}
 
-                <div className="pt-4 flex items-start justify-between gap-4">
-                  <div>
-                    <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#77716D]">
-                      Main Gathering
-                    </p>
-                    <p
-                      data-testid="visit-gathering-name"
-                      className="font-sans font-medium text-[15px] text-[#242326] mt-1"
-                    >
-                      {visit?.mainGatheringName ?? ''}
-                    </p>
+                {mainGatheringName && (
+                  <div className="pt-4 flex items-start justify-between gap-4">
+                    <div>
+                      <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#77716D]">
+                        Main Gathering
+                      </p>
+                      <p
+                        data-testid="visit-gathering-name"
+                        className="font-sans font-medium text-[15px] text-[#242326] mt-1"
+                      >
+                        {mainGatheringName}
+                      </p>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="pt-4 grid grid-cols-2 gap-4">
                   <div>
@@ -372,7 +414,7 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
                       data-testid="visit-service-time"
                       className="font-sans font-medium text-[15px] text-[#242326] mt-1 tabular-nums"
                     >
-                      {isTimeAvailable ? rawTime : 'Time to be announced'}
+                      {isTimeAvailable ? serviceTime : 'Time to be announced'}
                     </p>
                   </div>
 
@@ -553,14 +595,24 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
                                 {item.answer}
                               </p>
                               {item.actionHref && item.actionLabel && (
-                                <a
-                                  href={item.actionHref}
-                                  onClick={(e) => handleFooterAnchorClick(e, item.actionHref!)}
-                                  className="inline-flex items-center gap-2 font-sans text-[13.5px] font-semibold text-[#5B0617] hover:text-[#430411] underline underline-offset-4 decoration-[#B99A68] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5B0617]"
-                                >
-                                  <span>{item.actionLabel}</span>
-                                  <ArrowRight className="w-3.5 h-3.5 text-[#B99A68]" aria-hidden="true" />
-                                </a>
+                                item.actionHref.startsWith('/') && isInRouter ? (
+                                  <Link
+                                    to={item.actionHref}
+                                    className="inline-flex items-center gap-2 font-sans text-[13.5px] font-semibold text-[#5B0617] hover:text-[#430411] underline underline-offset-4 decoration-[#B99A68] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5B0617]"
+                                  >
+                                    <span>{item.actionLabel}</span>
+                                    <ArrowRight className="w-3.5 h-3.5 text-[#B99A68]" aria-hidden="true" />
+                                  </Link>
+                                ) : (
+                                  <a
+                                    href={item.actionHref}
+                                    onClick={(e) => handleFooterAnchorClick(e, item.actionHref!)}
+                                    className="inline-flex items-center gap-2 font-sans text-[13.5px] font-semibold text-[#5B0617] hover:text-[#430411] underline underline-offset-4 decoration-[#B99A68] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5B0617]"
+                                  >
+                                    <span>{item.actionLabel}</span>
+                                    <ArrowRight className="w-3.5 h-3.5 text-[#B99A68]" aria-hidden="true" />
+                                  </a>
+                                )
                               )}
                             </div>
                           </motion.div>

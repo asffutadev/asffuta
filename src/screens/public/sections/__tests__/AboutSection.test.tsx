@@ -176,4 +176,36 @@ describe('AboutSection Concept A Redesign', () => {
     window.matchMedia = originalMatchMedia;
     expect(await screen.findByTestId('about-photo-fallback')).toBeInTheDocument();
   });
+
+  it('preserves non-empty CMS fields and fills empty fields from defaults without rendering blank headings or paragraphs', async () => {
+    vi.spyOn(publicMediaService, 'getPlacements').mockResolvedValue({
+      'public.about.community_photo': null,
+    });
+
+    const partialAbout: AboutSectionCopy = {
+      headline: 'Admin Custom About Headline',
+      description: '',
+      worshipTitle: 'Admin Worship Title',
+      worshipDesc: '',
+      learnTitle: '',
+      learnDesc: '',
+      prayTitle: '',
+      prayDesc: '',
+      lifeTitle: '',
+      lifeDesc: '',
+    };
+
+    const { container } = render(<AboutSection aboutContent={partialAbout} />);
+
+    expect(screen.getByRole('heading', { name: 'Admin Custom About Headline' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Admin Worship Title' })).toBeInTheDocument();
+    expect(screen.getByText(/ASF means Anglican Students' Fellowship/)).toBeInTheDocument();
+
+    const emptyTextNodes = Array.from(container.querySelectorAll('h2, h3, p')).filter(
+      (el) => (el.textContent || '').trim().length === 0
+    );
+    expect(emptyTextNodes).toHaveLength(0);
+
+    expect(await screen.findByTestId('about-photo-fallback')).toBeInTheDocument();
+  });
 });

@@ -4,9 +4,10 @@
  */
 
 import React from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { DynamicWebsiteSection } from '../../../types/websiteCopy';
 import { ImageWithFallback } from '../../../components/common/ImageWithFallback';
-import { getSafeAnchorProps } from '../../../utils/security';
+import { getSafeAnchorProps, sanitizeUrl } from '../../../utils/security';
 import {
   ArrowRight,
   CheckCircle2,
@@ -23,6 +24,7 @@ interface ControlledSectionProps {
 }
 
 export const ControlledSection: React.FC<ControlledSectionProps> = ({ section }) => {
+  const isInRouter = useInRouterContext();
   const { title, subtitle, description, imageUrl, items, configuration } = section;
   const {
     alignment = 'left',
@@ -67,6 +69,29 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
     </div>
   );
 
+  const renderCtaLink = (
+    targetUrl: string | undefined,
+    label: string,
+    className: string
+  ) => {
+    const safeUrl = sanitizeUrl(targetUrl);
+    if (isInRouter && safeUrl.startsWith('/') && !safeUrl.startsWith('//')) {
+      return (
+        <Link to={safeUrl} className={className}>
+          {label}
+          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+        </Link>
+      );
+    }
+
+    return (
+      <a {...getSafeAnchorProps(targetUrl)} className={className}>
+        {label}
+        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+      </a>
+    );
+  };
+
   // Render Section Based on Controlled Section Type
   switch (section.type) {
     case 'quote':
@@ -82,9 +107,11 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
               }`}
               aria-hidden="true"
             />
-            <blockquote className="font-body-reading italic text-2xl sm:text-3xl lg:text-4xl font-medium leading-snug tracking-tight mb-6">
-              &ldquo;{description || title}&rdquo;
-            </blockquote>
+            {(description || title) && (
+              <blockquote className="font-body-reading italic text-2xl sm:text-3xl lg:text-4xl font-medium leading-snug tracking-tight mb-6">
+                &ldquo;{description || title}&rdquo;
+              </blockquote>
+            )}
             {subtitle && (
               <p
                 className={`font-mono uppercase tracking-[0.18em] text-[11.5px] font-semibold ${
@@ -93,6 +120,19 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
               >
                 {subtitle}
               </p>
+            )}
+            {showCta && ctaLink && (
+              <div className="mt-8">
+                {renderCtaLink(
+                  ctaLink,
+                  ctaText,
+                  `inline-flex items-center gap-2 min-h-[44px] px-6 py-3 rounded-[4px] font-sans font-semibold text-sm transition-colors duration-150 ${
+                    isBrand
+                      ? 'bg-[#FFFFFF] text-[#430411] hover:bg-[#F3E8EA]'
+                      : 'bg-[#5B0617] text-white hover:bg-[#430411]'
+                  }`
+                )}
+              </div>
             )}
           </div>
         </section>
@@ -139,17 +179,15 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
                 </p>
               )}
               {showCta && ctaLink && (
-                <a
-                  {...getSafeAnchorProps(ctaLink)}
-                  className={`inline-flex items-center gap-2 min-h-[44px] px-6 py-3 rounded-[4px] font-sans font-semibold text-sm transition-colors duration-150 ${
+                renderCtaLink(
+                  ctaLink,
+                  ctaText,
+                  `inline-flex items-center gap-2 min-h-[44px] px-6 py-3 rounded-[4px] font-sans font-semibold text-sm transition-colors duration-150 ${
                     isBrand
                       ? 'bg-[#FFFFFF] text-[#430411] hover:bg-[#F3E8EA]'
                       : 'bg-[#5B0617] text-white hover:bg-[#430411]'
-                  }`}
-                >
-                  {ctaText}
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </a>
+                  }`
+                )
               )}
             </div>
           </div>
@@ -178,13 +216,11 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
               </p>
               {showCta && (
                 <div className="mt-6">
-                  <a
-                    {...getSafeAnchorProps(ctaLink || '/portal')}
-                    className="inline-flex items-center gap-2 text-sm font-semibold text-[#5B0617] hover:underline underline-offset-4 decoration-[#B99A68]"
-                  >
-                    {ctaText || 'Read in Bible'}
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </a>
+                  {renderCtaLink(
+                    ctaLink || '/portal',
+                    ctaText || 'Read in Bible',
+                    'inline-flex items-center gap-2 text-sm font-semibold text-[#5B0617] hover:underline underline-offset-4 decoration-[#B99A68]'
+                  )}
                 </div>
               )}
             </div>
@@ -342,17 +378,15 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
               </div>
               {showCta && (
                 <div className="shrink-0">
-                  <a
-                    {...getSafeAnchorProps(ctaLink)}
-                    className={`inline-flex items-center gap-2 min-h-[44px] px-6 py-3 rounded-[4px] text-sm font-semibold transition-colors ${
+                  {renderCtaLink(
+                    ctaLink,
+                    ctaText,
+                    `inline-flex items-center gap-2 min-h-[44px] px-6 py-3 rounded-[4px] text-sm font-semibold transition-colors ${
                       isBrand
                         ? 'bg-[#FFFFFF] text-[#430411] hover:bg-[#F3E8EA]'
                         : 'bg-[#5B0617] text-white hover:bg-[#430411]'
-                    }`}
-                  >
-                    {ctaText}
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </a>
+                    }`
+                  )}
                 </div>
               )}
             </div>
@@ -398,17 +432,15 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
                   </p>
                 )}
                 {showCta && ctaLink && (
-                  <a
-                    {...getSafeAnchorProps(ctaLink)}
-                    className={`inline-flex items-center gap-2 min-h-[44px] px-6 py-3 rounded-[4px] font-sans font-semibold text-sm transition-colors duration-150 ${
+                  renderCtaLink(
+                    ctaLink,
+                    ctaText,
+                    `inline-flex items-center gap-2 min-h-[44px] px-6 py-3 rounded-[4px] font-sans font-semibold text-sm transition-colors duration-150 ${
                       isBrand
                         ? 'bg-[#FFFFFF] text-[#430411] hover:bg-[#F3E8EA]'
                         : 'bg-[#5B0617] text-white hover:bg-[#430411]'
-                    }`}
-                  >
-                    {ctaText}
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </a>
+                    }`
+                  )
                 )}
               </div>
 

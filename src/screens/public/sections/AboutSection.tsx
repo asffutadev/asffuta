@@ -7,6 +7,7 @@ import React, { useCallback, useState } from 'react';
 import { ArrowRight, BookOpen, Music, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useWebsiteCopy } from '../../../hooks/useWebsiteCopy';
+import { DEFAULT_WEBSITE_COPY } from '../../../services/websiteCopy/websiteCopy.service';
 import { AboutSectionCopy } from '../../../types/websiteCopy';
 import { useMediaPlacements } from '../../../hooks/useMediaPlacement';
 import { ImageWithFallback } from '../../../components/common/ImageWithFallback';
@@ -83,9 +84,14 @@ interface AboutSectionProps {
   aboutContent?: AboutSectionCopy;
 }
 
+const pickText = (value?: string, fallback = ''): string => {
+  if (value && value.trim().length > 0) return value;
+  return fallback && fallback.trim().length > 0 ? fallback : '';
+};
+
 export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
   const { about: fallbackAbout } = useWebsiteCopy();
-  const about = aboutContent ?? fallbackAbout;
+  const rawAbout = aboutContent ?? fallbackAbout;
   const { placements } = useMediaPlacements(ABOUT_PLACEMENT_KEYS);
   const shouldReduceMotion = useReducedMotion();
   const [crestLoadFailed, setCrestLoadFailed] = useState(false);
@@ -113,36 +119,39 @@ export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
     }
   }, []);
 
+  const headline = pickText(rawAbout?.headline, DEFAULT_WEBSITE_COPY.about.headline);
+  const description = pickText(rawAbout?.description, DEFAULT_WEBSITE_COPY.about.description);
+
   const pillars = [
     {
       number: '01',
-      title: about?.worshipTitle ?? '',
-      desc: about?.worshipDesc ?? '',
+      title: pickText(rawAbout?.worshipTitle, DEFAULT_WEBSITE_COPY.about.worshipTitle),
+      desc: pickText(rawAbout?.worshipDesc, DEFAULT_WEBSITE_COPY.about.worshipDesc),
       Icon: Music,
     },
     {
       number: '02',
-      title: about?.learnTitle ?? '',
-      desc: about?.learnDesc ?? '',
+      title: pickText(rawAbout?.learnTitle, DEFAULT_WEBSITE_COPY.about.learnTitle),
+      desc: pickText(rawAbout?.learnDesc, DEFAULT_WEBSITE_COPY.about.learnDesc),
       Icon: BookOpen,
     },
     {
       number: '03',
-      title: about?.prayTitle ?? '',
-      desc: about?.prayDesc ?? '',
+      title: pickText(rawAbout?.prayTitle, DEFAULT_WEBSITE_COPY.about.prayTitle),
+      desc: pickText(rawAbout?.prayDesc, DEFAULT_WEBSITE_COPY.about.prayDesc),
       Icon: PrayIcon,
     },
     {
       number: '04',
-      title: about?.lifeTitle ?? '',
-      desc: about?.lifeDesc ?? '',
+      title: pickText(rawAbout?.lifeTitle, DEFAULT_WEBSITE_COPY.about.lifeTitle),
+      desc: pickText(rawAbout?.lifeDesc, DEFAULT_WEBSITE_COPY.about.lifeDesc),
       Icon: Users,
     },
   ];
 
-  const descriptionParagraphs = (about?.description ?? '')
+  const descriptionParagraphs = description
     .split('\n\n')
-    .filter((p) => p.length > 0);
+    .filter((p) => p.trim().length > 0);
 
   return (
     <section
@@ -177,26 +186,28 @@ export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
             transition={{ duration: 0.42, ease: CONCEPT_A_EASE }}
             className="md:col-span-6 lg:col-span-5 flex flex-col gap-5 sm:gap-6"
           >
-            <h2
-              id="about-heading"
-              className="font-sans font-bold text-[36px] sm:text-[42px] md:text-[44px] lg:text-[54px] xl:text-[56px] text-[#242326] leading-[1.06] tracking-[-0.03em]"
-              style={{ textWrap: 'balance' }}
-            >
-              {about?.headline ?? ''}
-            </h2>
+            {headline && (
+              <h2
+                id="about-heading"
+                className="font-sans font-bold text-[36px] sm:text-[42px] md:text-[44px] lg:text-[54px] xl:text-[56px] text-[#242326] leading-[1.06] tracking-[-0.03em]"
+                style={{ textWrap: 'balance' }}
+              >
+                {headline}
+              </h2>
+            )}
 
             <div className="flex items-center gap-2" aria-hidden="true">
               <span className="h-[2px] w-12 bg-[#5B0617]" />
               <span className="h-[2px] w-4 bg-[#B99A68]" />
             </div>
 
-            <div className="font-body-reading text-[16px] sm:text-[17px] lg:text-[18px] text-[#242326] leading-[1.7] space-y-4 max-w-[50ch] whitespace-pre-wrap">
-              {(descriptionParagraphs.length > 0 ? descriptionParagraphs : ['']).map(
-                (paragraph, index) => (
+            {descriptionParagraphs.length > 0 && (
+              <div className="font-body-reading text-[16px] sm:text-[17px] lg:text-[18px] text-[#242326] leading-[1.7] space-y-4 max-w-[50ch] whitespace-pre-wrap">
+                {descriptionParagraphs.map((paragraph, index) => (
                   <p key={index}>{paragraph}</p>
-                )
-              )}
-            </div>
+                ))}
+              </div>
+            )}
           </motion.div>
 
           <motion.div
@@ -341,13 +352,17 @@ export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
                   />
                 </div>
 
-                <h3 className="font-sans text-[18px] sm:text-[19px] font-bold text-[#242326] tracking-[-0.015em] mb-2">
-                  {title}
-                </h3>
+                {title && (
+                  <h3 className="font-sans text-[18px] sm:text-[19px] font-bold text-[#242326] tracking-[-0.015em] mb-2">
+                    {title}
+                  </h3>
+                )}
 
-                <p className="font-sans text-[15px] text-[#242326]/85 leading-[1.65]">
-                  {desc}
-                </p>
+                {desc && (
+                  <p className="font-sans text-[15px] text-[#242326]/85 leading-[1.65]">
+                    {desc}
+                  </p>
+                )}
               </article>
             ))}
           </div>

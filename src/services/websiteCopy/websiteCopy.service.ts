@@ -239,38 +239,45 @@ function normalizeCmsCopySlice<T extends object>(
   rawSlice: Record<string, any> | null | undefined,
   defaultSlice?: T
 ): T {
-  const isOmittedOrBlankSlice =
-    !rawSlice ||
-    typeof rawSlice !== 'object' ||
-    Object.keys(rawSlice).length === 0 ||
-    Object.values(rawSlice).every(
-      (value) =>
-        value === null ||
-        value === undefined ||
-        (typeof value === 'string' && value.trim() === '')
-    );
+  const result: Record<string, any> = defaultSlice
+    ? { ...(defaultSlice as Record<string, any>) }
+    : { ...(emptySlice as Record<string, any>) };
 
-  if (isOmittedOrBlankSlice && defaultSlice) {
-    return { ...defaultSlice };
-  }
-
-  const result: Record<string, any> = { ...(emptySlice as Record<string, any>) };
   if (rawSlice && typeof rawSlice === 'object') {
     for (const key of Object.keys(rawSlice)) {
       const value = rawSlice[key];
-      result[key] = value === null || value === undefined ? '' : value;
+      const hasNonEmptyValue =
+        value !== null &&
+        value !== undefined &&
+        (typeof value !== 'string' || value.trim() !== '');
+
+      if (hasNonEmptyValue) {
+        result[key] = value;
+      } else if (!defaultSlice) {
+        result[key] = '';
+      }
     }
   }
   return result as T;
 }
 
+export interface NormalizeWebsiteConfigOptions {
+  preserveBlankFields?: boolean;
+}
+
 /**
  * Normalizes backend CMS response or cached CMS object into a WebsiteConfiguration.
- * Preserves explicit CMS field values (including intentionally blank fields inside a populated slice)
- * while restoring omitted section copy slices from DEFAULT_WEBSITE_COPY when those core sections
- * are present in the returned sections list.
+ * - Public presentation mode (default): preserves non-empty CMS field values while falling back
+ *   per-field to DEFAULT_WEBSITE_COPY for active core sections when individual fields are blank.
+ * - Admin draft mode (`preserveBlankFields: true`): preserves exact draft fields including
+ *   intentionally blank strings so defaults are never injected as saved CMS draft content.
  */
-export function normalizeWebsiteConfiguration(data: any): WebsiteConfiguration {
+export function normalizeWebsiteConfiguration(
+  data: any,
+  options: NormalizeWebsiteConfigOptions = {}
+): WebsiteConfiguration {
+  const preserveBlankFields = Boolean(options.preserveBlankFields);
+
   if (!data || typeof data !== 'object') {
     return createEmptyWebsiteConfig();
   }
@@ -289,6 +296,7 @@ export function normalizeWebsiteConfiguration(data: any): WebsiteConfiguration {
 
   const rawSections: any[] = Array.isArray(raw.sections) ? raw.sections : [];
   const isUninitializedCmsRecord =
+    !preserveBlankFields &&
     rawSections.length === 0 &&
     Object.keys(rawCopy).length === 0 &&
     !raw.publishedAt;
@@ -328,32 +336,34 @@ export function normalizeWebsiteConfiguration(data: any): WebsiteConfiguration {
       });
 
   const presentSectionTypes = new Set(normalizedSections.map((s) => s.type));
+  const usePublicFallback = (type: ControlledSectionType) =>
+    !preserveBlankFields && presentSectionTypes.has(type);
 
   const normalizedCopy: WebsiteCopyModel = {
     hero: normalizeCmsCopySlice(
       EMPTY_WEBSITE_COPY.hero,
       rawCopy.hero,
-      presentSectionTypes.has('hero') ? DEFAULT_WEBSITE_COPY.hero : undefined
+      usePublicFallback('hero') ? DEFAULT_WEBSITE_COPY.hero : undefined
     ),
     about: normalizeCmsCopySlice(
       EMPTY_WEBSITE_COPY.about,
       rawCopy.about,
-      presentSectionTypes.has('about') ? DEFAULT_WEBSITE_COPY.about : undefined
+      usePublicFallback('about') ? DEFAULT_WEBSITE_COPY.about : undefined
     ),
     life: normalizeCmsCopySlice(
       EMPTY_WEBSITE_COPY.life,
       rawCopy.life,
-      presentSectionTypes.has('life') ? DEFAULT_WEBSITE_COPY.life : undefined
+      usePublicFallback('life') ? DEFAULT_WEBSITE_COPY.life : undefined
     ),
     visit: normalizeCmsCopySlice(
       EMPTY_WEBSITE_COPY.visit,
       rawCopy.visit,
-      presentSectionTypes.has('visit') ? DEFAULT_WEBSITE_COPY.visit : undefined
+      usePublicFallback('visit') ? DEFAULT_WEBSITE_COPY.visit : undefined
     ),
     cta: normalizeCmsCopySlice(
       EMPTY_WEBSITE_COPY.cta,
       rawCopy.cta,
-      presentSectionTypes.has('cta') ? DEFAULT_WEBSITE_COPY.cta : undefined
+      usePublicFallback('cta') ? DEFAULT_WEBSITE_COPY.cta : undefined
     ),
     lastUpdated:
       rawCopy.lastUpdated ??
@@ -383,6 +393,14 @@ export function normalizeWebsiteConfiguration(data: any): WebsiteConfiguration {
   };
 }
 
+/**
+ * Admin draft normalization preserves intentionally blank strings and omitted fields
+ * without applying public presentation defaults.
+ */
+export function normalizeWebsiteDraftConfiguration(data: any): WebsiteConfiguration {
+  return normalizeWebsiteConfiguration(data, { preserveBlankFields: true });
+}
+
 class WebsiteCopyService {
   private publishedCacheKey = 'asf_website_config_published';
   private draftCacheKey = 'asf_website_config_draft';
@@ -392,25 +410,30 @@ class WebsiteCopyService {
   /**
    * Fetch authoritative published website configuration for the public website.
    * In live mode, makes GET /api/content/website.
+   * Stores the raw-normalized CMS snapshot in publishedCacheKey so admin draft fallbacks
+   * never inherit public presentation defaults, while returning public-normalized copy.
    */
-  public async fetchPublishedConfig(): Promise<WebsiteConfiguration> {
+  public async fetchPublishedConfig(options: NormalizeWebsiteConfigOptions = {}): Promise<WebsiteConfiguration> {
     if (!APP_CONFIG.features.useMockServices) {
       const res = await apiClient.get<any>('/api/content/website');
       const payload = res?.data?.data ?? res?.data ?? res;
       if (!payload || typeof payload !== 'object' || (!payload.copy && !Array.isArray(payload.sections))) {
         throw new Error('Invalid website configuration response from CMS');
       }
-      const normalized = normalizeWebsiteConfiguration(payload);
+      const rawNormalized = normalizeWebsiteDraftConfiguration(payload);
       try {
-        localStorage.setItem(this.publishedCacheKey, JSON.stringify(normalized));
+        localStorage.setItem(this.publishedCacheKey, JSON.stringify(rawNormalized));
       } catch (err) {
         console.warn('[WebsiteCopyService] Local cache save failed:', err);
       }
+      const result = options.preserveBlankFields
+        ? rawNormalized
+        : normalizeWebsiteConfiguration(payload);
       this.notifyListeners();
-      return normalized;
+      return result;
     }
 
-    const cached = this.getCachedPublishedConfig();
+    const cached = this.getCachedPublishedConfig(options);
     if (cached) {
       return cached;
     }
@@ -419,9 +442,9 @@ class WebsiteCopyService {
 
   /**
    * Returns a previously cached published CMS configuration if one exists, or null.
-   * Does NOT fall back to DEFAULT_WEBSITE_COPY or DEFAULT_WEBSITE_SECTIONS.
+   * Does NOT fall back to DEFAULT_WEBSITE_COPY or DEFAULT_WEBSITE_SECTIONS when uncached.
    */
-  public getCachedPublishedConfig(): WebsiteConfiguration | null {
+  public getCachedPublishedConfig(options: NormalizeWebsiteConfigOptions = {}): WebsiteConfiguration | null {
     try {
       const saved = localStorage.getItem(this.publishedCacheKey);
       if (!saved) return null;
@@ -431,7 +454,7 @@ class WebsiteCopyService {
       if (parsed.id === 'asf-website-v1' && parsed.updatedBy === 'Default System Configuration') {
         return null;
       }
-      return normalizeWebsiteConfiguration(parsed);
+      return normalizeWebsiteConfiguration(parsed, options);
     } catch (e) {
       console.error('[WebsiteCopyService] Failed to load cached published configuration:', e);
       return null;
@@ -440,6 +463,7 @@ class WebsiteCopyService {
 
   /**
    * Returns a previously cached draft CMS configuration if one exists, or null.
+   * Always preserves intentionally blank draft fields.
    */
   public getCachedDraftConfig(): WebsiteConfiguration | null {
     try {
@@ -450,7 +474,7 @@ class WebsiteCopyService {
       if (parsed.id === 'asf-website-v1' && parsed.updatedBy === 'Default System Configuration') {
         return null;
       }
-      return normalizeWebsiteConfiguration(parsed);
+      return normalizeWebsiteDraftConfiguration(parsed);
     } catch (e) {
       console.error('[WebsiteCopyService] Failed to load cached draft configuration:', e);
       return null;
@@ -459,20 +483,19 @@ class WebsiteCopyService {
 
   /**
    * Synchronous getter for published config (reads cached published CMS config, or empty state).
-   * Never silently returns DEFAULT_WEBSITE_COPY or DEFAULT_WEBSITE_SECTIONS.
    */
-  public getPublishedConfig(): WebsiteConfiguration {
-    return this.getCachedPublishedConfig() || createEmptyWebsiteConfig();
+  public getPublishedConfig(options: NormalizeWebsiteConfigOptions = {}): WebsiteConfiguration {
+    return this.getCachedPublishedConfig(options) || createEmptyWebsiteConfig();
   }
 
   /**
    * Fetch current working draft configuration for the CMS editor.
-   * In live mode, makes GET /api/content/website/draft.
+   * In live mode, makes GET /api/content/website/draft and preserves blank fields.
    */
   public async fetchDraftConfig(): Promise<WebsiteConfiguration> {
     if (!APP_CONFIG.features.useMockServices) {
       const res = await apiClient.get<any>('/api/content/website/draft');
-      const normalized = normalizeWebsiteConfiguration(res.data);
+      const normalized = normalizeWebsiteDraftConfiguration(res.data);
       try {
         localStorage.setItem(this.draftCacheKey, JSON.stringify(normalized));
       } catch (err) {
@@ -486,17 +509,18 @@ class WebsiteCopyService {
   }
 
   /**
-   * Synchronous getter for draft config (reads cached draft or cached published config).
+   * Synchronous getter for draft config (reads cached draft or raw cached published config).
+   * Never injects public presentation defaults into blank draft fields.
    */
   public getDraftConfig(): WebsiteConfiguration {
     const cachedDraft = this.getCachedDraftConfig();
     if (cachedDraft) {
       return cachedDraft;
     }
-    const cachedPublished = this.getCachedPublishedConfig();
-    if (cachedPublished) {
+    const cachedPublishedRaw = this.getCachedPublishedConfig({ preserveBlankFields: true });
+    if (cachedPublishedRaw) {
       return {
-        ...cachedPublished,
+        ...cachedPublishedRaw,
         status: 'draft'
       };
     }
@@ -507,7 +531,7 @@ class WebsiteCopyService {
   }
 
   /**
-   * Backward-compatible helper to get copy model directly.
+   * Backward-compatible helper to get copy model directly for public rendering.
    */
   public getCopy(): WebsiteCopyModel {
     return this.getPublishedConfig().copy;
@@ -515,7 +539,7 @@ class WebsiteCopyService {
 
   /**
    * Save changes to the CMS working draft.
-   * In live mode, sends POST /api/content/website/draft.
+   * In live mode, sends POST /api/content/website/draft and preserves blank fields.
    */
   public async saveDraft(
     draftUpdates: Partial<WebsiteConfiguration>,
@@ -564,7 +588,7 @@ class WebsiteCopyService {
       };
 
       const res = await apiClient.post<any>('/api/content/website/draft', payload);
-      const normalized = normalizeWebsiteConfiguration(res.data);
+      const normalized = normalizeWebsiteDraftConfiguration(res.data);
       try {
         localStorage.setItem(this.draftCacheKey, JSON.stringify(normalized));
       } catch (err) {
@@ -586,19 +610,20 @@ class WebsiteCopyService {
   public async publishDraft(authorName: string = 'Publicity Coordinator'): Promise<WebsiteConfiguration> {
     if (!APP_CONFIG.features.useMockServices) {
       const res = await apiClient.post<any>('/api/content/website/publish');
-      const normalized = normalizeWebsiteConfiguration(res.data);
+      const normalizedDraft = normalizeWebsiteDraftConfiguration(res.data);
+      const normalizedPublic = normalizeWebsiteConfiguration(res.data);
       try {
-        localStorage.setItem(this.publishedCacheKey, JSON.stringify(normalized));
-        localStorage.setItem(this.draftCacheKey, JSON.stringify(normalized));
+        localStorage.setItem(this.publishedCacheKey, JSON.stringify(normalizedDraft));
+        localStorage.setItem(this.draftCacheKey, JSON.stringify(normalizedDraft));
       } catch (err) {
         console.warn('[WebsiteCopyService] Local storage update failed:', err);
       }
       this.notifyListeners();
-      return normalized;
+      return normalizedPublic;
     }
 
     const draft = this.getDraftConfig();
-    const published = this.getPublishedConfig();
+    const published = this.getPublishedConfig({ preserveBlankFields: true });
     const newVersion = (published.version || 1) + 1;
     const nowIso = new Date().toISOString();
     const nowReadable = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -617,7 +642,7 @@ class WebsiteCopyService {
     localStorage.setItem(this.draftCacheKey, JSON.stringify(newPublished));
     localStorage.setItem(this.legacyCopyCacheKey, JSON.stringify(newPublished.copy));
     this.notifyListeners();
-    return newPublished;
+    return normalizeWebsiteConfiguration(newPublished);
   }
 
   /**
@@ -630,9 +655,9 @@ class WebsiteCopyService {
       return await this.fetchDraftConfig();
     }
 
-    const published = this.getPublishedConfig();
+    const publishedRaw = this.getPublishedConfig({ preserveBlankFields: true });
     const revertedDraft: WebsiteConfiguration = {
-      ...published,
+      ...publishedRaw,
       status: 'draft'
     };
     localStorage.setItem(this.draftCacheKey, JSON.stringify(revertedDraft));
@@ -649,7 +674,7 @@ class WebsiteCopyService {
     if (!APP_CONFIG.features.useMockServices) {
       const res = await apiClient.post<any>('/api/content/website/reset');
       if (res?.data && (res.data.copy || res.data.sections || res.data.data)) {
-        const normalized = normalizeWebsiteConfiguration(res.data);
+        const normalized = normalizeWebsiteDraftConfiguration(res.data);
         try {
           localStorage.setItem(this.draftCacheKey, JSON.stringify(normalized));
         } catch (err) {

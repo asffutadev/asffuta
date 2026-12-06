@@ -12,6 +12,7 @@ export interface CacheStats {
 
 class ImageCacheService {
   private inMemoryFallback = new Map<string, string>();
+  private inFlightCaches = new Map<string, Promise<string | null>>();
   private cacheListeners = new Set<(online: boolean) => void>();
 
   constructor() {
@@ -41,6 +42,14 @@ class ImageCacheService {
   public isOnline(): boolean {
     if (typeof navigator === 'undefined') return true;
     return navigator.onLine;
+  }
+
+  /**
+   * Synchronous check for an already resolved in-memory object URL.
+   */
+  public getMemoryCachedImage(url: string): string | null {
+    if (!url) return null;
+    return this.inMemoryFallback.get(url) || null;
   }
 
   /**
@@ -79,6 +88,7 @@ class ImageCacheService {
 
   /**
    * Fetches an image from remote and caches it locally.
+   * Deduplicates concurrent requests and reuses existing Cache Storage entries.
    * If offline or fetch fails, falls back gracefully.
    */
   public async cacheImage(url: string): Promise<string | null> {
@@ -93,31 +103,55 @@ class ImageCacheService {
       return url;
     }
 
-    try {
-      const cache = await caches.open(CACHE_NAME);
-      
-      // Fetch fresh image from remote
-      const response = await fetch(url, {
-        mode: 'cors',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-      });
-
-      if (response.ok) {
-        // Cache the response clone
-        await cache.put(url, response.clone());
-        
-        // Convert to local blob url
-        const blob = await response.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        this.inMemoryFallback.set(url, blobUrl);
-        return blobUrl;
-      }
-    } catch (error) {
-      console.warn(`[ImageCacheService] Failed to fetch and cache image (${url}):`, error);
+    const memoryHit = this.inMemoryFallback.get(url);
+    if (memoryHit) {
+      return memoryHit;
     }
 
-    return null;
+    const existingPromise = this.inFlightCaches.get(url);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const cachePromise = (async (): Promise<string | null> => {
+      try {
+        const cache = await caches.open(CACHE_NAME);
+        const existingMatch = await cache.match(url);
+        if (existingMatch) {
+          const blob = await existingMatch.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          this.inMemoryFallback.set(url, blobUrl);
+          return blobUrl;
+        }
+
+        // Fetch fresh image from remote
+        const response = await fetch(url, {
+          mode: 'cors',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+        });
+
+        if (response.ok) {
+          // Cache the response clone
+          await cache.put(url, response.clone());
+
+          // Convert to local blob url
+          const blob = await response.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          this.inMemoryFallback.set(url, blobUrl);
+          return blobUrl;
+        }
+      } catch (error) {
+        console.warn(`[ImageCacheService] Failed to fetch and cache image (${url}):`, error);
+      } finally {
+        this.inFlightCaches.delete(url);
+      }
+
+      return null;
+    })();
+
+    this.inFlightCaches.set(url, cachePromise);
+    return cachePromise;
   }
 
   /**
