@@ -12,6 +12,7 @@ import { APP_CONFIG } from '../../config/app.config';
 import {
   websiteCopyService,
   normalizeWebsiteConfiguration,
+  normalizeWebsiteDraftConfiguration,
   DEFAULT_WEBSITE_COPY,
   DEFAULT_WEBSITE_SECTIONS,
 } from '../websiteCopy/websiteCopy.service';
@@ -95,7 +96,7 @@ describe('Website CMS Authoritative Integration & Fallback Audit Verification', 
     expect(postSpy).not.toHaveBeenCalled();
   });
 
-  it('3. Preserves empty CMS field values and does NOT replace them with DEFAULT_WEBSITE_COPY values', async () => {
+  it('3. Preserves non-empty CMS field values while falling back per-field to DEFAULT_WEBSITE_COPY for empty fields inside active slices', async () => {
     vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
       if (url === '/api/content/website') {
         return {
@@ -154,13 +155,17 @@ describe('Website CMS Authoritative Integration & Fallback Audit Verification', 
 
     const config = await websiteCopyService.fetchPublishedConfig();
 
-    // Empty fields must remain empty strings, NOT replaced by DEFAULT_WEBSITE_COPY
+    // Non-empty admin fields must be preserved; empty fields in active slices fall back to defaults
     expect(config.copy.hero.headline).toBe('Authoritative CMS Headline');
-    expect(config.copy.hero.supportingText).toBe('');
-    expect(config.copy.hero.secondaryCtaText).toBe('');
-    expect(config.copy.about.description).toBe('');
-    expect(config.copy.about.worshipDesc).toBe('');
-    expect(config.copy.about.learnTitle).toBe('');
+    expect(config.copy.hero.primaryCtaText).toBe('Join Us');
+    expect(config.copy.hero.supportingText).toBe(DEFAULT_WEBSITE_COPY.hero.supportingText);
+    expect(config.copy.hero.secondaryCtaText).toBe(DEFAULT_WEBSITE_COPY.hero.secondaryCtaText);
+    expect(config.copy.about.headline).toBe('Custom About Headline');
+    expect(config.copy.about.worshipTitle).toBe('Custom Worship');
+    expect(config.copy.about.description).toBe(DEFAULT_WEBSITE_COPY.about.description);
+    expect(config.copy.about.worshipDesc).toBe(DEFAULT_WEBSITE_COPY.about.worshipDesc);
+    expect(config.copy.about.learnTitle).toBe(DEFAULT_WEBSITE_COPY.about.learnTitle);
+    // Sections absent from CMS sections list remain empty
     expect(config.copy.cta.heading).toBe('');
     expect(config.sections[0].title).toBe('');
 
@@ -174,16 +179,10 @@ describe('Website CMS Authoritative Integration & Fallback Audit Verification', 
       expect(screen.getByText('Authoritative CMS Headline')).toBeInTheDocument();
     });
 
-    // Ensure default supporting text from DEFAULT_WEBSITE_COPY does NOT appear
-    expect(
-      screen.queryByText(DEFAULT_WEBSITE_COPY.hero.supportingText)
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(DEFAULT_WEBSITE_COPY.about.description)
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(DEFAULT_WEBSITE_COPY.about.worshipDesc)
-    ).not.toBeInTheDocument();
+    expect(screen.getByText('Custom About Headline')).toBeInTheDocument();
+    expect(screen.getByText('Custom Worship')).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.about.worshipDesc)).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.about.learnTitle)).toBeInTheDocument();
   });
 
   it('4. Does NOT pad a CMS response containing fewer sections with DEFAULT_WEBSITE_SECTIONS', async () => {
@@ -485,5 +484,211 @@ describe('Website CMS Authoritative Integration & Fallback Audit Verification', 
     expect(screen.getByText(DEFAULT_WEBSITE_COPY.cta.heading)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Visit Us' })).toBeInTheDocument();
     expect(screen.getByText('ASF Glory Tabernacle, FUTA Southgate')).toBeInTheDocument();
+  });
+
+  it('10. Hydrates DEFAULT_WEBSITE_SECTIONS and DEFAULT_WEBSITE_COPY when backend returns an uninitialized CMS record (copy: {}, sections: [], publishedAt: null), but preserves an explicitly published empty config', async () => {
+    const explicitlyPublishedEmpty = normalizeWebsiteConfiguration({
+      id: 'published-empty-id',
+      version: 2,
+      status: 'published',
+      copy: {},
+      sections: [],
+      publishedAt: '2026-11-30T10:00:00.000Z',
+    });
+    expect(explicitlyPublishedEmpty.sections).toHaveLength(0);
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/content/website') {
+        return {
+          success: true,
+          data: {
+            id: '0b282d63-7cf5-40a9-a057-75924a5c652a',
+            version: 1,
+            status: 'published',
+            copy: {},
+            sections: [],
+            publishedAt: null,
+            themeId: 'classic-auditoria',
+          },
+        } as any;
+      }
+      return { success: true, data: [] } as any;
+    });
+
+    render(
+      <MemoryRouter>
+        <PublicHome />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(DEFAULT_WEBSITE_COPY.hero.headline);
+    });
+
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.about.headline)).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.life.heading)).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.visit.headline)).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_WEBSITE_COPY.cta.heading)).toBeInTheDocument();
+  });
+
+  it('11. Safely handles partially populated CMS copy slices for About, Life, Visit, and CTA without blank headings or paragraphs', () => {
+    const normalized = normalizeWebsiteConfiguration({
+      id: 'partial-cms-v58',
+      version: 58,
+      status: 'published',
+      publishedAt: '2026-12-01T00:00:00.000Z',
+      copy: {
+        about: {
+          headline: 'Who We Are at ASF',
+          description: '',
+          worshipTitle: '',
+          worshipDesc: 'Heartfelt campus praise.',
+        },
+        life: {
+          heading: 'Students Following Christ',
+          supportingCopy: '   ',
+          lifeAtAsfHeading: '',
+          lifeAtAsfSubheading: 'Real campus moments.',
+        },
+        visit: {
+          headline: 'Plan Your First Sunday',
+          step1Title: '',
+          step1Desc: 'Arrive ten minutes early.',
+          locationName: 'FUTA',
+          serviceVenue: '',
+        },
+        cta: {
+          heading: 'Join Us This Sunday',
+          text: '',
+          ctaButtonText: '',
+        },
+      },
+      sections: DEFAULT_WEBSITE_SECTIONS,
+    });
+
+    expect(normalized.copy.about.headline).toBe('Who We Are at ASF');
+    expect(normalized.copy.about.description).toBe(DEFAULT_WEBSITE_COPY.about.description);
+    expect(normalized.copy.about.worshipTitle).toBe(DEFAULT_WEBSITE_COPY.about.worshipTitle);
+    expect(normalized.copy.about.worshipDesc).toBe('Heartfelt campus praise.');
+
+    expect(normalized.copy.life.heading).toBe('Students Following Christ');
+    expect(normalized.copy.life.supportingCopy).toBe(DEFAULT_WEBSITE_COPY.life.supportingCopy);
+    expect(normalized.copy.life.lifeAtAsfHeading).toBe(DEFAULT_WEBSITE_COPY.life.lifeAtAsfHeading);
+    expect(normalized.copy.life.lifeAtAsfSubheading).toBe('Real campus moments.');
+
+    expect(normalized.copy.visit.headline).toBe('Plan Your First Sunday');
+    expect(normalized.copy.visit.step1Title).toBe(DEFAULT_WEBSITE_COPY.visit.step1Title);
+    expect(normalized.copy.visit.step1Desc).toBe('Arrive ten minutes early.');
+    expect(normalized.copy.visit.locationName).toBe('FUTA');
+    expect(normalized.copy.visit.serviceVenue).toBe(DEFAULT_WEBSITE_COPY.visit.serviceVenue);
+
+    expect(normalized.copy.cta.heading).toBe('Join Us This Sunday');
+    expect(normalized.copy.cta.text).toBe(DEFAULT_WEBSITE_COPY.cta.text);
+    expect(normalized.copy.cta.ctaButtonText).toBe(DEFAULT_WEBSITE_COPY.cta.ctaButtonText);
+  });
+
+  it('12. Preserves intentionally blank draft fields in admin normalization, draft fetch/save, and AdminWebsiteContentEditor without turning defaults into saved draft copy', async () => {
+    const partialDraftPayload = {
+      id: 'draft-partial-v58',
+      version: 58,
+      status: 'draft',
+      copy: {
+        hero: {
+          headline: 'Draft Headline',
+          supportingText: '',
+          primaryCtaText: 'Come Along',
+          secondaryCtaText: '',
+        },
+        about: {
+          headline: 'Draft About Headline',
+          description: '',
+          worshipTitle: '',
+          worshipDesc: '',
+        },
+      },
+      sections: DEFAULT_WEBSITE_SECTIONS,
+    };
+
+    const publicView = normalizeWebsiteConfiguration(partialDraftPayload);
+    const adminDraft = normalizeWebsiteDraftConfiguration(partialDraftPayload);
+
+    // Public presentation receives safe fallbacks for active sections
+    expect(publicView.copy.hero.supportingText).toBe(DEFAULT_WEBSITE_COPY.hero.supportingText);
+    expect(publicView.copy.about.description).toBe(DEFAULT_WEBSITE_COPY.about.description);
+    expect(publicView.copy.cta.heading).toBe(DEFAULT_WEBSITE_COPY.cta.heading);
+
+    // Admin draft normalization preserves blank strings and does NOT inject public defaults
+    expect(adminDraft.copy.hero.headline).toBe('Draft Headline');
+    expect(adminDraft.copy.hero.supportingText).toBe('');
+    expect(adminDraft.copy.hero.secondaryCtaText).toBe('');
+    expect(adminDraft.copy.about.headline).toBe('Draft About Headline');
+    expect(adminDraft.copy.about.description).toBe('');
+    expect(adminDraft.copy.about.worshipTitle).toBe('');
+    expect(adminDraft.copy.cta.heading).toBe('');
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/api/content/website/draft' || url === '/api/content/website') {
+        return {
+          success: true,
+          data: {
+            ...partialDraftPayload,
+            status: url.endsWith('/draft') ? 'draft' : 'published',
+          },
+        } as any;
+      }
+      return { success: true, data: [] } as any;
+    });
+
+    const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url: string, body: any) => {
+      return {
+        success: true,
+        data: {
+          ...partialDraftPayload,
+          copy: body.copy,
+          sections: body.sections,
+        },
+      } as any;
+    });
+
+    render(
+      <MemoryRouter>
+        <AdminWebsiteContentEditor />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Live v58')).toBeInTheDocument();
+    });
+
+    const cachedDraft = websiteCopyService.getCachedDraftConfig();
+    expect(cachedDraft?.copy.hero.supportingText).toBe('');
+    expect(cachedDraft?.copy.about.description).toBe('');
+    expect(cachedDraft?.copy.cta.heading).toBe('');
+
+    // Save draft without editing blank fields and ensure payload keeps them empty
+    fireEvent.click(screen.getAllByRole('button', { name: /Save Draft/i })[0]);
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/api/content/website/draft',
+        expect.objectContaining({
+          copy: expect.objectContaining({
+            hero: expect.objectContaining({
+              headline: 'Draft Headline',
+              supportingText: '',
+              secondaryCtaText: '',
+            }),
+            about: expect.objectContaining({
+              headline: 'Draft About Headline',
+              description: '',
+              worshipTitle: '',
+            }),
+            cta: expect.objectContaining({
+              heading: '',
+            }),
+          }),
+        })
+      );
+    });
   });
 });

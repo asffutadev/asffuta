@@ -64,7 +64,9 @@ export const AdminWebsiteContentEditor: React.FC = () => {
   
   // Authoritative configurations
   const [draftConfig, setDraftConfig] = useState<WebsiteConfiguration>(() => websiteCopyService.getDraftConfig());
-  const [publishedConfig, setPublishedConfig] = useState<WebsiteConfiguration>(() => websiteCopyService.getPublishedConfig());
+  const [publishedConfig, setPublishedConfig] = useState<WebsiteConfiguration>(() =>
+    websiteCopyService.getPublishedConfig({ preserveBlankFields: true })
+  );
   
   // Working state for active edits
   const [copy, setCopy] = useState<WebsiteCopyModel>(() => draftConfig.copy);
@@ -127,7 +129,7 @@ export const AdminWebsiteContentEditor: React.FC = () => {
 
     Promise.allSettled([
       websiteCopyService.fetchDraftConfig(),
-      websiteCopyService.fetchPublishedConfig()
+      websiteCopyService.fetchPublishedConfig({ preserveBlankFields: true })
     ])
       .then(([draftResult, publishedResult]) => {
         if (publishedResult.status === 'fulfilled') {
@@ -176,7 +178,7 @@ export const AdminWebsiteContentEditor: React.FC = () => {
   useEffect(() => {
     const unsubscribe = websiteCopyService.subscribe(() => {
       const freshDraft = websiteCopyService.getDraftConfig();
-      const freshPublished = websiteCopyService.getPublishedConfig();
+      const freshPublished = websiteCopyService.getPublishedConfig({ preserveBlankFields: true });
       setDraftConfig(freshDraft);
       setPublishedConfig(freshPublished);
     });
@@ -230,9 +232,11 @@ export const AdminWebsiteContentEditor: React.FC = () => {
       await websiteCopyService.saveDraft({ copy, sections }, activeRole);
       // Promote draft to published
       const published = await websiteCopyService.publishDraft(activeRole);
-      
-      setPublishedConfig(published);
-      setDraftConfig(published);
+      const preservedPublished = websiteCopyService.getPublishedConfig({ preserveBlankFields: true });
+      const freshDraft = websiteCopyService.getDraftConfig();
+
+      setPublishedConfig(preservedPublished.version ? preservedPublished : published);
+      setDraftConfig(freshDraft);
       setSaveSuccessMsg(`Published live! Website is now running v${published.version}.`);
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (e: any) {
@@ -382,7 +386,7 @@ export const AdminWebsiteContentEditor: React.FC = () => {
     setActionError(null);
     try {
       const resetConfig = await websiteCopyService.resetCopy(activeRole);
-      const freshPublished = websiteCopyService.getPublishedConfig();
+      const freshPublished = websiteCopyService.getPublishedConfig({ preserveBlankFields: true });
       setDraftConfig(resetConfig);
       setPublishedConfig(freshPublished);
       setCopy(resetConfig.copy);

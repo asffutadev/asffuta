@@ -14,6 +14,25 @@ export class ApiClient {
     this.baseUrl = API_CONFIG.baseUrl;
   }
 
+  private async fetchWithTimeout(input: RequestInfo | URL, init: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), API_CONFIG.timeoutMs);
+    try {
+      return await fetch(input, { ...init, signal: controller.signal });
+    } catch (err) {
+      if (controller.signal.aborted) {
+        throw {
+          statusCode: 504,
+          code: 'REQUEST_TIMEOUT',
+          message: `Request timed out after ${API_CONFIG.timeoutMs / 1000} seconds`,
+        } as ApiError;
+      }
+      throw err;
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  }
+
   private getHeaders(): HeadersInit {
     const headers: Record<string, string> = { ...API_CONFIG.headers };
     // Production authentication is cookie-based via HttpOnly asf_session.
@@ -35,9 +54,10 @@ export class ApiClient {
       : response.status === 429
       ? 'TOO_MANY_REQUESTS'
       : 'HTTP_ERROR';
+    const statusSuffix = response.statusText?.trim() ? `: ${response.statusText.trim()}` : '';
     let errorMessage = response.status === 429
       ? 'Too many attempts. Please wait a while before trying again.'
-      : `API Error ${response.status}: ${response.statusText}`;
+      : `API Error ${response.status}${statusSuffix}`;
     let errorDetails: unknown = undefined;
 
     try {
@@ -97,7 +117,7 @@ export class ApiClient {
 
   async get<T>(path: string): Promise<ApiResponse<T>> {
     try {
-      const response = await fetch(this.normalizeUrl(path), {
+      const response = await this.fetchWithTimeout(this.normalizeUrl(path), {
         method: 'GET',
         headers: this.getHeaders(),
         credentials: 'include',
@@ -117,7 +137,7 @@ export class ApiClient {
 
   async getBlob(path: string): Promise<Blob> {
     try {
-      const response = await fetch(this.normalizeUrl(path), {
+      const response = await this.fetchWithTimeout(this.normalizeUrl(path), {
         method: 'GET',
         headers: this.getHeaders(),
         credentials: 'include',
@@ -145,7 +165,7 @@ export class ApiClient {
       if (isFormData) {
         delete headers['Content-Type'];
       }
-      const response = await fetch(this.normalizeUrl(path), {
+      const response = await this.fetchWithTimeout(this.normalizeUrl(path), {
         method: 'POST',
         headers,
         credentials: 'include',
@@ -171,7 +191,7 @@ export class ApiClient {
       if (isFormData) {
         delete headers['Content-Type'];
       }
-      const response = await fetch(this.normalizeUrl(path), {
+      const response = await this.fetchWithTimeout(this.normalizeUrl(path), {
         method: 'PUT',
         headers,
         credentials: 'include',
@@ -197,7 +217,7 @@ export class ApiClient {
       if (isFormData) {
         delete headers['Content-Type'];
       }
-      const response = await fetch(this.normalizeUrl(path), {
+      const response = await this.fetchWithTimeout(this.normalizeUrl(path), {
         method: 'PATCH',
         headers,
         credentials: 'include',
@@ -231,7 +251,7 @@ export class ApiClient {
       if (body !== undefined) {
         init.body = isFormData ? (body as FormData) : JSON.stringify(body);
       }
-      const response = await fetch(this.normalizeUrl(path), init);
+      const response = await this.fetchWithTimeout(this.normalizeUrl(path), init);
       return await this.processResponse<T>(response);
     } catch (err: any) {
       if (err.statusCode && err.code) {

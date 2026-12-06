@@ -60,4 +60,27 @@ describe('CTASection Concept A Redesign', () => {
     fireEvent.click(visitBtn);
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth' });
   });
+
+  it('preserves non-empty CMS fields and falls back blank CTA fields without rendering empty headings or paragraphs', () => {
+    const partialCta: CtaSectionCopy = {
+      heading: 'Come Join Fellowship.',
+      text: '',
+      ctaButtonText: '',
+    };
+
+    const { container } = render(
+      <MemoryRouter>
+        <CTASection ctaContent={partialCta} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('heading', { name: 'Come Join Fellowship.' })).toBeInTheDocument();
+    expect(screen.getByText(/University is a journey\. Faith is a journey too\./)).toBeInTheDocument();
+    expect(screen.getByTestId('cta-portal-button')).toHaveTextContent('Come Worship With Us');
+
+    const emptyTextNodes = Array.from(container.querySelectorAll('h2, h3, p')).filter(
+      (el) => (el.textContent || '').trim().length === 0
+    );
+    expect(emptyTextNodes).toHaveLength(0);
+  });
 });

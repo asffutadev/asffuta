@@ -222,4 +222,159 @@ describe('LifeSection Concept A Documentary Essay', () => {
 
     expect(await screen.findByTestId('life-plate-anchor-fallback')).toBeInTheDocument();
   });
+
+  it('opens interactive Documentary Plate Lightbox, steps across plates with controls/keyboard, and closes cleanly', async () => {
+    vi.spyOn(publicMediaService, 'getPlacements').mockResolvedValue(FULL_CMS_PLACEMENTS);
+
+    render(<LifeSection lifeContent={SAMPLE_LIFE_COPY} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('life-plate-anchor-trigger')).toBeInTheDocument();
+    });
+
+    // Click Plate 01 trigger
+    const anchorTrigger = screen.getByTestId('life-plate-anchor-trigger');
+    fireEvent.click(anchorTrigger);
+
+    const dialog = await screen.findByTestId('life-lightbox-dialog');
+    expect(dialog).toHaveAttribute('role', 'dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByText('Plate 01 · 01 / 05')).toBeInTheDocument();
+
+    // Advance via Next button -> Plate 02
+    fireEvent.click(screen.getByTestId('life-lightbox-next'));
+    expect(await screen.findByText('Plate 02 · 02 / 05')).toBeInTheDocument();
+
+    // Advance via ArrowRight keyboard -> Plate 03
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    expect(await screen.findByText('Plate 03 · 03 / 05')).toBeInTheDocument();
+
+    // Step backward via ArrowLeft keyboard -> Plate 02
+    fireEvent.keyDown(document, { key: 'ArrowLeft' });
+    expect(await screen.findByText('Plate 02 · 02 / 05')).toBeInTheDocument();
+
+    // Dismiss via Escape
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('life-lightbox-dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('opens fallback architectural plate inside lightbox when CMS photos are unavailable', async () => {
+    const emptyPlacements: Record<string, MediaAsset | null> = {};
+    ALL_LIFE_PLACEMENT_KEYS.forEach((key) => {
+      emptyPlacements[key] = null;
+    });
+    vi.spyOn(publicMediaService, 'getPlacements').mockResolvedValue(emptyPlacements);
+
+    render(<LifeSection lifeContent={SAMPLE_LIFE_COPY} />);
+
+    const closingTrigger = await screen.findByTestId('life-plate-closing-trigger');
+    fireEvent.click(closingTrigger);
+
+    expect(await screen.findByTestId('life-lightbox-fallback')).toBeInTheDocument();
+    expect(screen.getByText('Plate 05 · 05 / 05')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('life-lightbox-close'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('life-lightbox-dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('uses object-contain without clipping, keeps focus on active navigation control across plate changes, restores trigger focus on Escape, locks background with inert, and sizes all 5 plate selectors to 44x44px', async () => {
+    vi.spyOn(publicMediaService, 'getPlacements').mockResolvedValue(FULL_CMS_PLACEMENTS);
+
+    const { container, unmount } = render(<LifeSection lifeContent={SAMPLE_LIFE_COPY} />);
+
+    const anchorTrigger = await screen.findByTestId('life-plate-anchor-trigger');
+    fireEvent.click(anchorTrigger);
+
+    const dialog = await screen.findByTestId('life-lightbox-dialog');
+    const closeBtn = screen.getByTestId('life-lightbox-close');
+
+    // Initial focus moves to close button on open
+    await waitFor(() => {
+      expect(document.activeElement).toBe(closeBtn);
+    });
+
+    // Background container outside portal is locked with inert and aria-hidden
+    expect(container).toHaveAttribute('inert');
+    expect(container).toHaveAttribute('aria-hidden', 'true');
+
+    // Inner lightbox image uses object-contain and max-w-full / max-h-full
+    const dialogImg = dialog.querySelector('img');
+    expect(dialogImg).not.toBeNull();
+    expect(dialogImg).toHaveClass('object-contain');
+    expect(dialogImg).toHaveClass('max-w-full');
+    expect(dialogImg).toHaveClass('max-h-full');
+
+    // All 5 plate selector buttons have min-w-[44px] min-h-[44px]
+    const plateButtons = Array.from(
+      dialog.querySelectorAll<HTMLButtonElement>('[aria-label="Plate selector"] button')
+    );
+    expect(plateButtons).toHaveLength(5);
+    plateButtons.forEach((btn) => {
+      expect(btn).toHaveClass('min-w-[44px]');
+      expect(btn).toHaveClass('min-h-[44px]');
+    });
+
+    // Clicking Next focuses Next and switching plates MUST NOT steal focus back to Close button
+    const nextBtn = screen.getByTestId('life-lightbox-next');
+    nextBtn.focus();
+    fireEvent.click(nextBtn);
+    expect(await screen.findByText('Plate 02 · 02 / 05')).toBeInTheDocument();
+    expect(document.activeElement).toBe(nextBtn);
+    expect(document.activeElement).not.toBe(closeBtn);
+
+    // ArrowRight while Next has focus advances to Plate 03 without stealing focus
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    expect(await screen.findByText('Plate 03 · 03 / 05')).toBeInTheDocument();
+    expect(document.activeElement).toBe(nextBtn);
+
+    // Escape closes dialog, restores inert/aria-hidden on background, and restores trigger focus
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('life-lightbox-dialog')).not.toBeInTheDocument();
+    });
+    expect(container).not.toHaveAttribute('inert');
+    expect(container).not.toHaveAttribute('aria-hidden');
+    expect(document.activeElement).toBe(anchorTrigger);
+
+    // Reopen and unmount while open: cleanup must restore background inert & aria-hidden
+    fireEvent.click(anchorTrigger);
+    await screen.findByTestId('life-lightbox-dialog');
+    expect(container).toHaveAttribute('inert');
+    unmount();
+    expect(container).not.toHaveAttribute('inert');
+    expect(container).not.toHaveAttribute('aria-hidden');
+  });
+
+  it('preserves non-empty Life CMS fields and fills blank fields from defaults without rendering empty headings or paragraphs', async () => {
+    const emptyPlacements: Record<string, MediaAsset | null> = {};
+    ALL_LIFE_PLACEMENT_KEYS.forEach((key) => {
+      emptyPlacements[key] = null;
+    });
+    vi.spyOn(publicMediaService, 'getPlacements').mockResolvedValue(emptyPlacements);
+
+    const partialLife: LifeSectionCopy = {
+      heading: 'Custom Life Heading',
+      supportingCopy: '',
+      lifeAtAsfHeading: '',
+      lifeAtAsfSubheading: 'Custom subheading for gallery.',
+    };
+
+    const { container } = render(<LifeSection lifeContent={partialLife} />);
+
+    expect(screen.getByRole('heading', { name: 'Custom Life Heading' })).toBeInTheDocument();
+    expect(screen.getByTestId('life-story-heading')).toHaveTextContent('Life at ASF');
+    expect(screen.getByText('Custom subheading for gallery.')).toBeInTheDocument();
+    expect(screen.getByText(/We're students\. We have lectures\./)).toBeInTheDocument();
+
+    const emptyTextNodes = Array.from(container.querySelectorAll('h2, h3, h4, p')).filter(
+      (el) => (el.textContent || '').trim().length === 0
+    );
+    expect(emptyTextNodes).toHaveLength(0);
+
+    expect(await screen.findByTestId('life-plate-anchor-fallback')).toBeInTheDocument();
+  });
 });

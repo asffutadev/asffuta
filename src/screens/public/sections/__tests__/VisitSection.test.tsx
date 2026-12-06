@@ -5,7 +5,8 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import VisitSection from '../VisitSection';
 import { publicMediaService } from '../../../../services/media/media.service';
 import { imageCacheService } from '../../../../services/image/imageCache.service';
@@ -102,5 +103,102 @@ describe('VisitSection Concept A Redesign', () => {
       'src',
       expect.stringContaining('visit_welcome.jpg')
     );
+  });
+
+  it('renders accessible First-Time Visitor Q&A Accordion with keyboard navigation and verified CMS gathering answers', async () => {
+    vi.spyOn(publicMediaService, 'getPlacements').mockReturnValue(new Promise(() => {}));
+
+    render(<VisitSection visitContent={SAMPLE_VISIT_CONFIRMED_COPY} />);
+
+    expect(screen.getByTestId('visit-faq-section')).toBeInTheDocument();
+    const firstTrigger = screen.getByTestId('visit-faq-trigger-background');
+    const secondTrigger = screen.getByTestId('visit-faq-trigger-gathering-details');
+    const thirdTrigger = screen.getByTestId('visit-faq-trigger-weekly-schedule');
+
+    // First question starts open
+    expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(secondTrigger).toHaveAttribute('aria-expanded', 'false');
+
+    // Keyboard ArrowDown moves focus from first trigger to second trigger
+    firstTrigger.focus();
+    fireEvent.keyDown(firstTrigger, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(secondTrigger);
+
+    // Clicking second trigger expands gathering details with dynamic confirmed CMS venue
+    fireEvent.click(secondTrigger);
+    expect(secondTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('visit-faq-panel-gathering-details')).toHaveTextContent(
+      'Chapel of Faith, FUTA North Gate'
+    );
+
+    // Expanding third trigger reveals Member Portal action link
+    fireEvent.click(thirdTrigger);
+    expect(thirdTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'Open Member Portal' })).toHaveAttribute('href', '/portal');
+  });
+
+  it('avoids awkward "on FUTA" or duplicate "(FUTA)" phrasing in FAQ Q2 and uses React Router Link inside Router context', () => {
+    vi.spyOn(publicMediaService, 'getPlacements').mockReturnValue(new Promise(() => {}));
+
+    const futaShortCopy: VisitSectionCopy = {
+      ...SAMPLE_VISIT_UNCONFIRMED_COPY,
+      locationName: 'FUTA',
+      serviceVenue: 'Chapel of Grace, FUTA Southgate',
+    };
+
+    render(
+      <MemoryRouter>
+        <VisitSection visitContent={futaShortCopy} />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByTestId('visit-faq-trigger-gathering-details'));
+    const q2Panel = screen.getByTestId('visit-faq-panel-gathering-details');
+    expect(q2Panel).toHaveTextContent('at FUTA.');
+    expect(q2Panel).toHaveTextContent('We currently meet at Chapel of Grace, FUTA Southgate.');
+    expect(q2Panel.textContent).not.toContain('on FUTA');
+    expect(q2Panel.textContent).not.toContain('(FUTA)');
+
+    fireEvent.click(screen.getByTestId('visit-faq-trigger-weekly-schedule'));
+    const portalLink = screen.getByRole('link', { name: 'Open Member Portal' });
+    expect(portalLink).toHaveAttribute('href', '/portal');
+  });
+
+  it('preserves non-empty Visit CMS fields and falls back empty fields without blank headings or paragraphs', () => {
+    vi.spyOn(publicMediaService, 'getPlacements').mockReturnValue(new Promise(() => {}));
+
+    const partialVisit: VisitSectionCopy = {
+      headline: 'Welcome to Sunday Service',
+      subheading: '',
+      introText: '',
+      step1Title: '',
+      step1Desc: 'Step into the chapel.',
+      step2Title: '',
+      step2Desc: '',
+      step3Title: '',
+      step3Desc: '',
+      visitHeadline: '',
+      visitSubheading: '',
+      locationName: '',
+      mainGatheringName: '',
+      serviceTime: '',
+      serviceVenue: '',
+      directionsCtaText: '',
+    };
+
+    const { container } = render(<VisitSection visitContent={partialVisit} />);
+
+    expect(screen.getByRole('heading', { name: 'Welcome to Sunday Service' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Show Up' })).toBeInTheDocument();
+    expect(screen.getByText('Step into the chapel.')).toBeInTheDocument();
+    expect(screen.getByTestId('visit-service-venue')).toHaveTextContent(
+      'Please contact fellowship for confirmed venue'
+    );
+
+    const emptyTextNodes = Array.from(container.querySelectorAll('h2, h3, h4, p')).filter(
+      (el) => (el.textContent || '').trim().length === 0
+    );
+    expect(emptyTextNodes).toHaveLength(0);
   });
 });
