@@ -24,6 +24,7 @@ import { announcementsService, isMemberTargetedAnnouncement } from '../../servic
 import { eventsService } from '../../services/events/events.service';
 import { bibleStudyService } from '../../services/bibleStudy/bibleStudy.service';
 import { Announcement, EventItem, BibleStudyItem } from '../../types';
+import { formatAnnouncementDate as formatAnnouncementTimestamp } from '../../utils/announcementDate';
 
 export const AdminPublicityDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -121,13 +122,11 @@ export const AdminPublicityDashboard: React.FC = () => {
     })
     .slice(0, 5);
 
-  const formatAnnouncementDate = (item: Announcement) => {
-    const rawDate = item.publishedAt || item.createdAt;
-    if (!rawDate) return 'No publish date';
-    const dt = new Date(rawDate);
-    if (Number.isNaN(dt.getTime())) return 'No publish date';
-    return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  };
+  const formatAnnouncementDate = (item: Announcement) =>
+    formatAnnouncementTimestamp(item.publishedAt || item.createdAt, {
+      includeTime: false,
+      fallback: 'No publish date',
+    });
 
   return (
     <div className="space-y-6 sm:space-y-8 select-none" id="publicity-coordinator-workspace">

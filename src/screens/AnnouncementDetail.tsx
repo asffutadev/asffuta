@@ -5,24 +5,21 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, 
-  Calendar, 
-  User, 
-  Share2, 
-  Paperclip, 
-  Download, 
-  CheckCircle2, 
-  AlertTriangle, 
+import {
+  ArrowLeft,
+  Calendar,
+  User,
+  Share2,
+  AlertTriangle,
   Info,
   Check,
   Megaphone,
-  WifiOff
 } from 'lucide-react';
 import { Announcement } from '../types';
 import { announcementsService } from '../services/announcements/announcements.service';
 import AnnouncementOffline from '../components/AnnouncementOffline';
 import { LoadingState } from '../components/common/LoadingState';
+import { formatAnnouncementDate } from '../utils/announcementDate';
 
 interface AnnouncementDetailProps {
   isOfflineSimulated: boolean;
@@ -38,7 +35,6 @@ export default function AnnouncementDetail({
   const [announcement, setAnnouncement] = useState<Announcement | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [copied, setCopied] = useState(false);
-  const [downloadToast, setDownloadToast] = useState('');
 
   useEffect(() => {
     let isMounted = true;
@@ -88,6 +84,7 @@ export default function AnnouncementDetail({
           The requested notice could not be located or may have been removed by the publicity desk.
         </p>
         <button
+          type="button"
           onClick={() => navigate('/announcements')}
           className="btn-primary inline-flex items-center gap-2"
         >
@@ -103,6 +100,7 @@ export default function AnnouncementDetail({
     return (
       <div className="announcements-page py-8" id="announcement-offline-unbundled">
         <button
+          type="button"
           onClick={() => navigate('/announcements')}
           className="inline-flex items-center gap-2 text-xs font-bold text-[var(--color-primary)] hover:underline mb-6"
         >
@@ -131,11 +129,6 @@ export default function AnnouncementDetail({
     }
   };
 
-  const handleDownloadAttachment = (filename: string) => {
-    setDownloadToast(`Simulated download of ${filename} started...`);
-    setTimeout(() => setDownloadToast(''), 3000);
-  };
-
   // Get Priority Badge Color
   const getPriorityStyle = (priority?: string) => {
     switch (priority) {
@@ -158,6 +151,10 @@ export default function AnnouncementDetail({
   };
 
   const priorityStyle = getPriorityStyle(announcement.priority);
+  const formattedDate = formatAnnouncementDate(
+    announcement.publishedAt || announcement.createdAt || (announcement as any).date,
+    { includeTime: true, fallback: 'Date unavailable' }
+  );
 
   return (
     <div className="announcements-page select-none" id={`announcement-detail-${announcement.id}`}>
@@ -165,6 +162,7 @@ export default function AnnouncementDetail({
       {/* Top Action Back Button */}
       <div className="flex items-center justify-between mb-6">
         <button
+          type="button"
           onClick={() => navigate('/announcements')}
           className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)] text-xs font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-background)] transition-colors shadow-2xs cursor-pointer"
           id="announcement-back-btn"
@@ -175,6 +173,7 @@ export default function AnnouncementDetail({
 
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={handleShare}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)] text-xs font-bold text-[var(--color-text-primary)] hover:bg-[var(--color-background)] transition-colors shadow-2xs cursor-pointer"
             id="announcement-share-btn"
@@ -191,12 +190,12 @@ export default function AnnouncementDetail({
         {/* Category & Metadata Header */}
         <div className="space-y-3 border-b border-[var(--color-border)] pb-5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-3 py-1 bg-[var(--color-primary-tint)] text-[var(--color-primary)] font-bold text-xs rounded-full border border-amber-200/50">
+            <span className="px-2.5 py-1 bg-[var(--color-primary-tint)] text-[var(--color-primary)] font-bold text-xs rounded-md border border-amber-200/50">
               {announcement.category}
             </span>
 
             {announcement.priority && announcement.priority !== 'Normal' && (
-              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${priorityStyle.bg}`}>
+              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-bold border ${priorityStyle.bg}`}>
                 {priorityStyle.icon}
                 <span>{announcement.priority} Notice</span>
               </span>
@@ -208,13 +207,13 @@ export default function AnnouncementDetail({
           </h1>
 
           <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--color-text-secondary)]">
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 tabular-nums">
               <Calendar className="w-3.5 h-3.5" />
-              <span>{new Date(announcement.publishedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}</span>
+              <span>{formattedDate}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <User className="w-3.5 h-3.5" />
-              <span>{announcement.author}</span>
+              <span>{announcement.author || 'Publicity Committee'}</span>
             </div>
           </div>
         </div>
@@ -224,26 +223,13 @@ export default function AnnouncementDetail({
           {announcement.content || announcement.message}
         </div>
 
-        {/* Official Channel Signature */}
-        <div className="pt-6 border-t border-[var(--color-border)] flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
-          <div>
-            <p className="font-bold text-[var(--color-text-primary)]">Publicity & Media Committee</p>
-            <p className="text-[11px]">Anglican Students' Fellowship FUTA</p>
-          </div>
-          <div className="flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 text-[11px] font-bold">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Verified Official Notice</span>
-          </div>
+        {/* Channel Signature */}
+        <div className="pt-6 border-t border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
+          <p className="font-bold text-[var(--color-text-primary)]">Publicity &amp; Media Committee</p>
+          <p className="text-[11px]">Anglican Students&apos; Fellowship FUTA</p>
         </div>
 
       </article>
-
-      {/* Toast Notification */}
-      {downloadToast && (
-        <div className="fixed bottom-6 right-6 bg-stone-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg animate-fade-in z-50">
-          {downloadToast}
-        </div>
-      )}
 
     </div>
   );

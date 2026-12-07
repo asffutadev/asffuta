@@ -15,6 +15,7 @@ import {
   isMemberTargetedAnnouncement,
 } from '../../services/announcements/announcements.service';
 import { Announcement } from '../../types';
+import { formatAnnouncementDate } from '../../utils/announcementDate';
 import {
   Search,
   Filter,
@@ -39,13 +40,11 @@ import {
 } from 'lucide-react';
 
 function mapAnnouncementToAdminItem(a: Announcement): AdminContentItem {
-  const formattedDate = a.publishedAt || a.createdAt
-    ? new Date(a.publishedAt || a.createdAt || '').toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })
-    : undefined;
+  const formattedDate =
+    formatAnnouncementDate(a.publishedAt || a.createdAt, {
+      includeTime: false,
+      fallback: '',
+    }) || undefined;
 
   return {
     id: a.id,

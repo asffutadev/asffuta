@@ -72,7 +72,59 @@ export function normalizeEvent(raw: any): EventItem {
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 class EventsService {
+  private normalizePublicEvent(raw: unknown): EventItem {
+    if (
+      !isRecord(raw) ||
+      typeof raw.id !== 'string' ||
+      raw.id.trim().length === 0 ||
+      typeof raw.title !== 'string' ||
+      raw.title.trim().length === 0 ||
+      typeof raw.startTime !== 'string' ||
+      Number.isNaN(Date.parse(raw.startTime))
+    ) {
+      throw new Error('Public events endpoint returned an invalid event');
+    }
+
+    const location =
+      typeof raw.location === 'string'
+        ? raw.location
+        : typeof raw.venue === 'string'
+          ? raw.venue
+          : '';
+    const event = normalizeEvent({ ...raw, location });
+    return { ...event, location, venue: location };
+  }
+
+  /**
+   * Fetch anonymously accessible public events.
+   * These endpoints apply the backend public-visibility rules and must not
+   * expose member-only or administrative event records.
+   */
+  async getPublicUpcomingEvents(): Promise<EventItem[]> {
+    const res = await apiClient.get<{ events: unknown }>('/public/events?filter=upcoming&page=1&limit=20');
+    const payload = res.data;
+    if (!isRecord(payload) || !Array.isArray(payload.events)) {
+      throw new Error('Public events endpoint returned an invalid response');
+    }
+    return payload.events.map((item) => this.normalizePublicEvent(item));
+  }
+
+  async getPublicFeaturedEvent(): Promise<EventItem | null> {
+    try {
+      const res = await apiClient.get<unknown>('/public/events/featured');
+      if (res.data === null) return null;
+      return this.normalizePublicEvent(res.data);
+    } catch (err: unknown) {
+      if (isRecord(err) && err.statusCode === 404) return null;
+      throw err;
+    }
+  }
+
   /**
    * Fetch events with optional filter parameters.
    * Confirmed Backend Endpoints:

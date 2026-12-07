@@ -101,8 +101,8 @@ describe('ScheduleSection Concept A Redesign', () => {
   });
 
   it('renders loading state while schedule endpoints are pending', () => {
-    vi.spyOn(eventsService, 'getUpcomingEvents').mockReturnValue(new Promise(() => {}));
-    vi.spyOn(eventsService, 'getFeaturedEvent').mockReturnValue(new Promise(() => {}));
+    vi.spyOn(eventsService, 'getPublicUpcomingEvents').mockReturnValue(new Promise(() => {}));
+    vi.spyOn(eventsService, 'getPublicFeaturedEvent').mockReturnValue(new Promise(() => {}));
     vi.spyOn(publicMediaService, 'getPlacements').mockReturnValue(new Promise(() => {}));
 
     const { container } = render(<ScheduleSection />);
@@ -117,8 +117,8 @@ describe('ScheduleSection Concept A Redesign', () => {
   });
 
   it('renders real upcoming and featured events, excludes cancelled events, and formats Africa/Lagos dates/times', async () => {
-    vi.spyOn(eventsService, 'getUpcomingEvents').mockResolvedValue(SAMPLE_UPCOMING_EVENTS);
-    vi.spyOn(eventsService, 'getFeaturedEvent').mockResolvedValue(SAMPLE_FEATURED_EVENT);
+    vi.spyOn(eventsService, 'getPublicUpcomingEvents').mockResolvedValue(SAMPLE_UPCOMING_EVENTS);
+    vi.spyOn(eventsService, 'getPublicFeaturedEvent').mockResolvedValue(SAMPLE_FEATURED_EVENT);
 
     const { container } = render(<ScheduleSection />);
 
@@ -167,8 +167,8 @@ describe('ScheduleSection Concept A Redesign', () => {
       status: 'Active',
     };
 
-    vi.spyOn(eventsService, 'getUpcomingEvents').mockResolvedValue([partialEvent]);
-    vi.spyOn(eventsService, 'getFeaturedEvent').mockResolvedValue(null);
+    vi.spyOn(eventsService, 'getPublicUpcomingEvents').mockResolvedValue([partialEvent]);
+    vi.spyOn(eventsService, 'getPublicFeaturedEvent').mockResolvedValue(null);
 
     render(<ScheduleSection />);
 
@@ -185,8 +185,8 @@ describe('ScheduleSection Concept A Redesign', () => {
   });
 
   it('distinguishes genuine empty 200 responses from unauthenticated and error states', async () => {
-    vi.spyOn(eventsService, 'getUpcomingEvents').mockResolvedValue([]);
-    vi.spyOn(eventsService, 'getFeaturedEvent').mockResolvedValue(null);
+    vi.spyOn(eventsService, 'getPublicUpcomingEvents').mockResolvedValue([]);
+    vi.spyOn(eventsService, 'getPublicFeaturedEvent').mockResolvedValue(null);
 
     const { container } = render(<ScheduleSection />);
 
@@ -209,8 +209,8 @@ describe('ScheduleSection Concept A Redesign', () => {
       message: 'Not authenticated',
       details: null,
     };
-    vi.spyOn(eventsService, 'getUpcomingEvents').mockRejectedValue(authError);
-    vi.spyOn(eventsService, 'getFeaturedEvent').mockRejectedValue(authError);
+    vi.spyOn(eventsService, 'getPublicUpcomingEvents').mockRejectedValue(authError);
+    vi.spyOn(eventsService, 'getPublicFeaturedEvent').mockRejectedValue(authError);
 
     const scrollIntoViewMock = vi.fn();
     const { container } = render(
@@ -252,8 +252,8 @@ describe('ScheduleSection Concept A Redesign', () => {
       code: 'HTTP_ERROR',
       message: 'API Error 500: Internal Server Error',
     };
-    vi.spyOn(eventsService, 'getUpcomingEvents').mockRejectedValue(serverError);
-    vi.spyOn(eventsService, 'getFeaturedEvent').mockRejectedValue(serverError);
+    vi.spyOn(eventsService, 'getPublicUpcomingEvents').mockRejectedValue(serverError);
+    vi.spyOn(eventsService, 'getPublicFeaturedEvent').mockRejectedValue(serverError);
 
     const { container } = render(<ScheduleSection />);
 
@@ -270,8 +270,8 @@ describe('ScheduleSection Concept A Redesign', () => {
   });
 
   it('prioritizes explicit thisWeekBackgroundImage prop and falls back to architectural framing when no media placement is available', async () => {
-    vi.spyOn(eventsService, 'getUpcomingEvents').mockResolvedValue([]);
-    vi.spyOn(eventsService, 'getFeaturedEvent').mockResolvedValue(null);
+    vi.spyOn(eventsService, 'getPublicUpcomingEvents').mockResolvedValue([]);
+    vi.spyOn(eventsService, 'getPublicFeaturedEvent').mockResolvedValue(null);
     vi.spyOn(publicMediaService, 'getPlacements').mockResolvedValue({
       'public.life.gallery_3': null,
     });

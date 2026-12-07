@@ -561,9 +561,14 @@ export const bibleStudyService = {
             topic: s.extracted?.topic || s.extracted?.title || '',
             lessonNumber: s.extracted?.lessonNumber ?? s.lessonNumberGuess ?? idx + 1,
             date: s.extracted?.date || '',
-            keyScripture: s.extracted?.keyScripture || '',
-            textScriptures: Array.isArray(s.extracted?.textScriptures) ? s.extracted.textScriptures : [],
-            memoryVerse: s.extracted?.memoryVerse || { reference: '', text: '' },
+            keyScripture: s.extracted?.keyScripture || s.extracted?.textRef || '',
+            textScriptures: Array.isArray(s.extracted?.textScriptures)
+              ? s.extracted.textScriptures
+              : (s.extracted?.textRef ? [s.extracted.textRef] : []),
+            memoryVerse: s.extracted?.memoryVerse || {
+              reference: s.extracted?.memoryVerseRef || '',
+              text: s.extracted?.memoryVerseText || ''
+            },
             aim: s.extracted?.aim || (Array.isArray(s.extracted?.aims) ? s.extracted.aims[0] : ''),
             aims: Array.isArray(s.extracted?.aims) ? s.extracted.aims : (s.extracted?.aim ? [s.extracted.aim] : []),
             introduction: s.extracted?.introduction || '',
