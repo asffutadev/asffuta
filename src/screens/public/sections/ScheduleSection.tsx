@@ -125,8 +125,8 @@ export default function ScheduleSection({
     setScheduleStatus('loading');
 
     Promise.allSettled([
-      eventsService.getUpcomingEvents(),
-      eventsService.getFeaturedEvent(),
+      eventsService.getPublicUpcomingEvents(),
+      eventsService.getPublicFeaturedEvent(),
     ])
       .then(([eventsRes, featuredRes]) => {
         if (!isMounted) return;

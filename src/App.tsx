@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { UserProfile, Notification, UserRole } from './types';
-import { mockNotifications } from './data/mockData';
+import { announcementsService } from './services/announcements/announcements.service';
 import { useDevState, devStateStore } from './dev/simulations/devState';
 import { isAuthorizedAdminRole } from './types/adminTypes';
 import { lazyWithRetry } from './utils/lazyWithRetry';
@@ -234,9 +234,10 @@ function AppContent() {
   const [notifications, setNotifications] = useState<Notification[]>(() => {
     try {
       const saved = localStorage.getItem('asf_notifications');
-      return saved ? JSON.parse(saved) : mockNotifications;
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return mockNotifications;
+      return [];
     }
   });
 
@@ -287,9 +288,10 @@ function AppContent() {
   const [readAnnouncementIds, setReadAnnouncementIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('asf_read_announcements');
-      return saved ? JSON.parse(saved) : ['ann-03', 'ann-04', 'ann-05'];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return ['ann-03', 'ann-04', 'ann-05'];
+      return [];
     }
   });
 
@@ -297,11 +299,23 @@ function AppContent() {
     localStorage.setItem('asf_read_announcements', JSON.stringify(readAnnouncementIds));
   }, [readAnnouncementIds]);
 
-  const handleMarkAnnouncementAsRead = (id: string) => {
+  const handleMarkAnnouncementAsRead = useCallback((id: string) => {
+    if (!id) return;
     setReadAnnouncementIds(prev => 
       prev.includes(id) ? prev : [...prev, id]
     );
-  };
+    void announcementsService.markAsRead(id);
+  }, []);
+
+  const handleMarkAllAnnouncementsAsRead = useCallback((ids: string[]) => {
+    const cleanIds = ids.filter(Boolean);
+    if (cleanIds.length === 0) return;
+    setReadAnnouncementIds(prev => {
+      const merged = new Set([...prev, ...cleanIds]);
+      return Array.from(merged);
+    });
+    void announcementsService.markAllAsRead(cleanIds);
+  }, []);
 
   const [remindedEventIds, setRemindedEventIds] = useState<string[]>(() => {
     try {
@@ -893,6 +907,7 @@ function AppContent() {
               onToggleOffline={() => setIsOfflineSimulated(!isOfflineSimulated)}
               readAnnouncementIds={readAnnouncementIds}
               onMarkAsRead={handleMarkAnnouncementAsRead}
+              onMarkAllAsRead={handleMarkAllAnnouncementsAsRead}
             />
           </MemberLazyWrapper>
         )} 

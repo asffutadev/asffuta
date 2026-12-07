@@ -102,6 +102,21 @@ function assertValidPublicVisibility(
 }
 
 /**
+ * Identifies automated Vitest seed records so they never leak into member feeds.
+ */
+export function isVitestDummyAnnouncement(
+  item?: { title?: string | null; content?: string | null; message?: string | null } | null
+): boolean {
+  if (!item) return false;
+  const pattern = /\bvitest\b/i;
+  return (
+    pattern.test(item.title || '') ||
+    pattern.test(item.content || '') ||
+    pattern.test(item.message || '')
+  );
+}
+
+/**
  * Helper to normalize raw backend announcement data into frontend Announcement type.
  */
 function normalizeAnnouncement(item: any): Announcement {
@@ -122,6 +137,29 @@ function normalizeAnnouncement(item: any): Announcement {
   });
   const rawIsPublic = raw.isPublic ?? raw.is_public;
   const isPublic = isMemberTargeted ? false : Boolean(rawIsPublic);
+  const publishedAt =
+    raw.publishedAt ||
+    raw.published_at ||
+    raw.date ||
+    raw.createdAt ||
+    raw.created_at ||
+    '';
+  const createdAt =
+    raw.createdAt ||
+    raw.created_at ||
+    raw.publishedAt ||
+    raw.published_at ||
+    raw.date ||
+    '';
+  const updatedAt =
+    raw.updatedAt ||
+    raw.updated_at ||
+    publishedAt ||
+    createdAt ||
+    '';
+  const isRead = Boolean(
+    raw.isRead ?? raw.is_read ?? raw.read ?? raw.readAt ?? raw.read_at
+  );
 
   return {
     id: raw.id || `ann-${Date.now()}`,
@@ -130,12 +168,13 @@ function normalizeAnnouncement(item: any): Announcement {
     content: content,
     excerpt: excerpt,
     category: raw.category || 'General',
-    publishedAt: raw.publishedAt || raw.createdAt || new Date().toISOString(),
-    createdAt: raw.createdAt || new Date().toISOString(),
-    updatedAt: raw.updatedAt || new Date().toISOString(),
-    expiresAt: raw.expiresAt,
-    author: raw.author || raw.authorName || 'Publicity Coordinator',
-    authorRole: raw.authorRole || 'Publicity & Media',
+    publishedAt,
+    createdAt,
+    updatedAt,
+    expiresAt: raw.expiresAt ?? raw.expires_at,
+    author: raw.author || raw.authorName || raw.author_name || 'Publicity Committee',
+    authorRole: raw.authorRole || raw.author_role || 'Publicity & Media',
+    isRead,
     priority: raw.isUrgent ? 'Urgent' : (raw.priority || 'Normal'),
     isUrgent: Boolean(raw.isUrgent || raw.priority === 'Urgent'),
     isPublic,
@@ -161,7 +200,7 @@ export const announcementsService = {
    * Publicity Coordinator, President, and General Secretary receive all.
    */
   async getAnnouncements(options: GetAnnouncementsOptions = {}): Promise<Announcement[]> {
-    if (APP_CONFIG.features.useMockServices || options.isOfflineSimulated) {
+    if (APP_CONFIG.features.useMockServices) {
       let data = mockAnnouncements;
       if (options.isOfflineSimulated) {
         data = data.filter(item => item.isPrebundledOffline);
@@ -169,10 +208,16 @@ export const announcementsService = {
       return searchAnnouncements(options.searchQuery || '', options.category || 'All', data);
     }
 
+    if (options.isOfflineSimulated) {
+      return [];
+    }
+
     const query = options.searchQuery ? `?searchQuery=${encodeURIComponent(options.searchQuery)}` : '';
     const res = await apiClient.get<any>(`/api/announcements${query}`);
     const items = Array.isArray(res.data) ? res.data : (res.data?.data || []);
-    const normalized = items.map(normalizeAnnouncement);
+    const normalized = items
+      .map(normalizeAnnouncement)
+      .filter((item: Announcement) => !isVitestDummyAnnouncement(item));
 
     if (options.category && options.category !== 'All') {
       return normalized.filter(a => a.category.toLowerCase() === options.category?.toLowerCase());
@@ -197,6 +242,34 @@ export const announcementsService = {
     } catch (err: any) {
       console.warn(`[announcementsService] Failed to find announcement ${id}:`, err);
       return null;
+    }
+  },
+
+  /**
+   * Persist read state for a single announcement on the backend (best-effort).
+   */
+  async markAsRead(id: string): Promise<void> {
+    if (!id || APP_CONFIG.features.useMockServices) return;
+    try {
+      await apiClient.patch(`/api/announcements/${encodeURIComponent(id)}/read`);
+    } catch {
+      // Backend read tracking may be optional or unavailable; local persisted read state still applies.
+    }
+  },
+
+  /**
+   * Persist read state for multiple announcements on the backend (best-effort).
+   */
+  async markAllAsRead(ids: string[]): Promise<void> {
+    if (APP_CONFIG.features.useMockServices) return;
+    const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+    try {
+      await Promise.allSettled(
+        uniqueIds.map((id) => apiClient.patch(`/api/announcements/${encodeURIComponent(id)}/read`))
+      );
+    } catch {
+      // Best-effort sync
     }
   },
 

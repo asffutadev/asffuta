@@ -162,13 +162,15 @@ export const AdminBibleStudyDashboard: React.FC = () => {
     // Convert detected studies into series lesson payloads
     const initialLessons: BibleStudySeriesLessonPayload[] = response.studies.map((s, idx) => ({
       lessonNumber: Number(s.extracted.lessonNumber) || (idx + 1),
+      title: s.extracted.title || s.extracted.topic || `Lesson ${idx + 1}`,
       topic: s.extracted.title || s.extracted.topic || `Lesson ${idx + 1}`,
+      theme: s.extracted.subTheme || s.extracted.theme || '',
       textRef: s.extracted.keyScripture || (s.extracted.textScriptures && s.extracted.textScriptures[0]) || '',
       textContent: s.extracted.textContent || undefined,
       aim: s.extracted.aim || (Array.isArray(s.extracted.aims) ? s.extracted.aims[0] : ''),
       introduction: s.extracted.introduction || '',
       studyGuide: (s.extracted.studyGuide && s.extracted.studyGuide.length > 0)
-        ? s.extracted.studyGuide.map(g => g.question || '')
+        ? s.extracted.studyGuide.map(g => typeof g === 'string' ? g : (g.question || ''))
         : (s.extracted.discussionQuestions && s.extracted.discussionQuestions.length > 0)
           ? s.extracted.discussionQuestions
           : [],
@@ -189,13 +191,15 @@ export const AdminBibleStudyDashboard: React.FC = () => {
       const copy = [...prev];
       copy[index] = {
         lessonNumber: Number(updatedFields.lessonNumber) || (index + 1),
+          title: updatedFields.title || updatedFields.topic || `Lesson ${index + 1}`,
         topic: updatedFields.title || updatedFields.topic || `Lesson ${index + 1}`,
+          theme: updatedFields.subTheme || updatedFields.theme || '',
         textRef: updatedFields.keyScripture || (updatedFields.textScriptures && updatedFields.textScriptures[0]) || '',
         textContent: updatedFields.textContent || undefined,
         aim: updatedFields.aim || (Array.isArray(updatedFields.aims) ? updatedFields.aims[0] : ''),
         introduction: updatedFields.introduction || '',
         studyGuide: (updatedFields.studyGuide && updatedFields.studyGuide.length > 0)
-          ? updatedFields.studyGuide.map(g => g.question || '')
+          ? updatedFields.studyGuide.map(g => typeof g === 'string' ? g : (g.question || ''))
           : (updatedFields.discussionQuestions && updatedFields.discussionQuestions.length > 0)
             ? updatedFields.discussionQuestions
             : [],
@@ -313,12 +317,12 @@ export const AdminBibleStudyDashboard: React.FC = () => {
       return;
     }
 
-    for (let i = 0; i < manualLessons.length; i++) {
-      if (!manualLessons[i].topic.trim()) {
+    for (const [i, lesson] of manualLessons.entries()) {
+      if (!lesson.topic.trim()) {
         setManualSeriesError(`Lesson ${i + 1} requires a topic title.`);
         return;
       }
-      if (!manualLessons[i].textRef.trim()) {
+      if (!lesson.textRef?.trim()) {
         setManualSeriesError(`Lesson ${i + 1} requires a scripture reference.`);
         return;
       }

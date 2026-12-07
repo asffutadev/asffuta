@@ -4,13 +4,19 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Megaphone, Search, WifiOff, Inbox, Filter, ShieldCheck, X } from 'lucide-react';
+import {
+  Megaphone,
+  Search,
+  WifiOff,
+  X,
+  CheckCheck,
+  AlertCircle,
+  RefreshCw,
+} from 'lucide-react';
 import { Announcement } from '../types';
 import { announcementsService } from '../services/announcements/announcements.service';
 import AnnouncementCard from '../components/AnnouncementCard';
 import AnnouncementEmpty from '../components/AnnouncementEmpty';
-import AnnouncementOffline from '../components/AnnouncementOffline';
 import { useDevState } from '../dev/simulations/devState';
 import { LoadingState } from '../components/common/LoadingState';
 
@@ -19,20 +25,24 @@ interface AnnouncementHomeProps {
   onToggleOffline: () => void;
   readAnnouncementIds: string[];
   onMarkAsRead: (id: string) => void;
+  onMarkAllAsRead?: (ids: string[]) => void;
 }
 
 export default function AnnouncementHome({
   isOfflineSimulated: propOffline,
   onToggleOffline,
   readAnnouncementIds,
-  onMarkAsRead
+  onMarkAsRead,
+  onMarkAllAsRead,
 }: AnnouncementHomeProps) {
-  const navigate = useNavigate();
   const devState = useDevState();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [showUnreadOnly, setShowUnreadOnly] = useState(false);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   const isOffline = propOffline || devState.isOfflineSimulated;
   const isEmptyState = devState.isEmptyStateSimulated;
@@ -52,6 +62,7 @@ export default function AnnouncementHome({
   useEffect(() => {
     let isMounted = true;
     setIsLoading(true);
+    setLoadError(null);
 
     announcementsService.getAnnouncements({
       category: selectedCategory === 'Urgent' ? 'All' : selectedCategory,
@@ -63,11 +74,14 @@ export default function AnnouncementHome({
         if (isEmptyState) {
           setAnnouncements([]);
         } else {
-          setAnnouncements(data);
+          setAnnouncements(Array.isArray(data) ? data : []);
         }
       })
       .catch((err) => {
         console.warn('[AnnouncementHome] Error loading announcements:', err);
+        if (!isMounted) return;
+        setAnnouncements([]);
+        setLoadError(err?.message || 'Unable to load announcements from the server.');
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -76,25 +90,55 @@ export default function AnnouncementHome({
     return () => {
       isMounted = false;
     };
-  }, [selectedCategory, searchQuery, isOffline, isEmptyState]);
+  }, [selectedCategory, searchQuery, isOffline, isEmptyState, reloadTick]);
 
-  // Map dataset with read status overlay and urgent filter
-  const announcementList: Announcement[] = useMemo(() => {
-    let list = announcements.map(item => ({
+  // Overlay backend + persisted read status and category/unread filters
+  const baseAnnouncements: Announcement[] = useMemo(() => {
+    let list = announcements.map((item) => ({
       ...item,
-      isRead: readAnnouncementIds.includes(item.id)
+      isRead: Boolean(item.isRead) || readAnnouncementIds.includes(item.id),
     }));
 
     if (selectedCategory === 'Urgent') {
-      list = list.filter(item => item.priority === 'Urgent' || item.isUrgent);
+      list = list.filter((item) => item.priority === 'Urgent' || item.isUrgent);
     }
 
     return list;
   }, [announcements, readAnnouncementIds, selectedCategory]);
 
-  const unreadCount = useMemo(() => {
-    return announcementList.filter(a => !a.isRead).length;
-  }, [announcementList]);
+  const unreadIds = useMemo(
+    () => baseAnnouncements.filter((a) => !a.isRead).map((a) => a.id),
+    [baseAnnouncements]
+  );
+
+  const unreadCount = unreadIds.length;
+
+  useEffect(() => {
+    if (showUnreadOnly && unreadCount === 0) {
+      setShowUnreadOnly(false);
+    }
+  }, [showUnreadOnly, unreadCount]);
+
+  const announcementList: Announcement[] = useMemo(() => {
+    if (showUnreadOnly) {
+      return baseAnnouncements.filter((a) => !a.isRead);
+    }
+    return baseAnnouncements;
+  }, [baseAnnouncements, showUnreadOnly]);
+
+  const handleMarkAllRead = () => {
+    if (unreadIds.length === 0) return;
+    if (onMarkAllAsRead) {
+      onMarkAllAsRead(unreadIds);
+    } else {
+      unreadIds.forEach((id) => onMarkAsRead(id));
+    }
+    setShowUnreadOnly(false);
+  };
+
+  const hasActiveFilter = Boolean(
+    searchQuery.trim() || selectedCategory !== 'All' || showUnreadOnly
+  );
 
   return (
     <div className="announcements-page select-none" id="announcements-home-screen">
@@ -105,10 +149,11 @@ export default function AnnouncementHome({
           <div className="flex items-center gap-2">
             <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
             <span>
-              <strong>Offline Mode Active:</strong> Showing cached pre-bundled announcements.
+              <strong>Offline Mode Active:</strong> Network unavailable — reconnect to load notices.
             </span>
           </div>
           <button
+            type="button"
             onClick={onToggleOffline}
             className="text-xs font-bold underline hover:text-amber-950 shrink-0 cursor-pointer"
           >
@@ -117,35 +162,57 @@ export default function AnnouncementHome({
         </div>
       )}
 
-      {/* Official Channel Header */}
+      {/* Channel Header */}
       <div className="announcement-header bg-[var(--color-surface)] border border-[var(--color-border)] p-5 rounded-2xl shadow-2xs">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="bg-[var(--color-primary-tint)] p-3 rounded-2xl text-[var(--color-primary)] border border-amber-200/50">
+            <div className="bg-[var(--color-primary-tint)] p-3 rounded-2xl text-[var(--color-primary)] border border-amber-200/50 shrink-0">
               <Megaphone className="w-6 h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-bold font-serif text-[var(--color-text-primary)]">
-                  Fellowship Notices
-                </h1>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <ShieldCheck className="w-3 h-3" />
-                  <span>Official</span>
-                </span>
-              </div>
+              <h1 className="text-xl sm:text-2xl font-bold font-serif text-[var(--color-text-primary)]">
+                Fellowship Notices
+              </h1>
               <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-                Publicity & Media Committee • Anglican Students' Fellowship FUTA
+                Publicity &amp; Media Committee • Anglican Students&apos; Fellowship FUTA
               </p>
             </div>
           </div>
 
-          {/* Unread Counter Badge */}
-          {unreadCount > 0 && (
-            <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[var(--color-primary)] text-white shadow-2xs shrink-0">
-              {unreadCount} Unread
-            </span>
-          )}
+          {/* Interactive Unread Filter & Mark All As Read Controls */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              id="announcements-unread-filter-btn"
+              aria-pressed={showUnreadOnly}
+              disabled={unreadCount === 0}
+              onClick={() => setShowUnreadOnly((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
+                unreadCount === 0
+                  ? 'bg-[var(--color-background)] border-[var(--color-border)] text-[var(--color-text-light)] cursor-default opacity-75'
+                  : showUnreadOnly
+                  ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white cursor-pointer'
+                  : 'bg-[var(--color-primary-tint)] border-[var(--color-primary)]/25 text-[var(--color-primary)] hover:border-[var(--color-primary)] cursor-pointer'
+              }`}
+            >
+              <span className="tabular-nums">{unreadCount} Unread</span>
+            </button>
+
+            <button
+              type="button"
+              id="announcements-mark-all-read-btn"
+              disabled={unreadCount === 0}
+              onClick={handleMarkAllRead}
+              className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
+                unreadCount === 0
+                  ? 'bg-[var(--color-background)] border-[var(--color-border)] text-[var(--color-text-light)] cursor-not-allowed opacity-60'
+                  : 'bg-[var(--color-surface)] border-[var(--color-border)] text-[var(--color-text-primary)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] cursor-pointer'
+              }`}
+            >
+              <CheckCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>Mark all as read</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -164,21 +231,24 @@ export default function AnnouncementHome({
           />
           {searchQuery && (
             <button
+              type="button"
+              aria-label="Clear search"
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        {/* Category Pills Slider */}
+        {/* Category Filter Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar -mx-1 px-1">
           {categories.map((cat) => (
             <button
+              type="button"
               key={cat.id}
               onClick={() => setSelectedCategory(cat.id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                 selectedCategory === cat.id
                   ? 'bg-[var(--color-primary)] text-white shadow-2xs'
                   : 'bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-background)]'
@@ -193,11 +263,37 @@ export default function AnnouncementHome({
       {/* Announcements Stream */}
       {isLoading ? (
         <LoadingState message="Loading fellowship announcements..." />
+      ) : loadError ? (
+        <div
+          role="alert"
+          id="announcements-load-error"
+          className="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center space-y-3"
+        >
+          <AlertCircle className="w-8 h-8 text-rose-600 mx-auto" />
+          <div className="space-y-1">
+            <h2 className="text-base font-bold font-serif text-rose-950">
+              Unable to Load Announcements
+            </h2>
+            <p className="text-xs text-rose-800 max-w-md mx-auto">
+              {loadError}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReloadTick((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--color-primary)] text-white text-xs font-semibold hover:opacity-95 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry</span>
+          </button>
+        </div>
       ) : announcementList.length === 0 ? (
         <AnnouncementEmpty
+          hasActiveFilter={hasActiveFilter}
           onResetFilter={() => {
             setSearchQuery('');
             setSelectedCategory('All');
+            setShowUnreadOnly(false);
           }}
         />
       ) : (

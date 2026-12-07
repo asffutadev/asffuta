@@ -12,15 +12,18 @@ describe('Events Service', () => {
   const originalUseMock = APP_CONFIG.features.useMockServices;
 
   beforeEach(() => {
-    APP_CONFIG.features.useMockServices = originalUseMock;
+    APP_CONFIG.features.useMockServices = true;
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
     APP_CONFIG.features.useMockServices = originalUseMock;
   });
 
   it('should fetch upcoming events in mock mode', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-01T12:00:00.000Z'));
     const events = await eventsService.getUpcomingEvents();
     expect(Array.isArray(events)).toBe(true);
     expect(events.length).toBeGreaterThan(0);
@@ -42,6 +45,102 @@ describe('Events Service', () => {
       expect(featured.title).toBeDefined();
       expect(featured.location).toBeDefined();
     }
+  });
+
+  it('should fetch public upcoming events from the public contract', async () => {
+    APP_CONFIG.features.useMockServices = false;
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({
+      success: true,
+      data: {
+        events: [{
+          id: 'public-event-1',
+          title: 'Public Gathering',
+          startTime: '2026-12-13T08:00:00.000Z',
+          location: 'ASF Glory Tabernacle',
+          status: 'Published',
+        }, {
+          id: 'public-event-2',
+          title: 'Location Pending',
+          startTime: '2026-12-14T08:00:00.000Z',
+          location: null,
+          status: 'Published',
+        }],
+      },
+    } as any);
+
+    const events = await eventsService.getPublicUpcomingEvents();
+
+    expect(getSpy).toHaveBeenCalledWith('/public/events?filter=upcoming&page=1&limit=20');
+    expect(events).toHaveLength(2);
+    expect(events[0].title).toBe('Public Gathering');
+    expect(events[1].location).toBe('');
+    expect(events[1].startTime).toBe('2026-12-14T08:00:00.000Z');
+  });
+
+  it('should preserve an explicit empty public upcoming-event response', async () => {
+    APP_CONFIG.features.useMockServices = false;
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      success: true,
+      data: { events: [] },
+    } as any);
+
+    await expect(eventsService.getPublicUpcomingEvents()).resolves.toEqual([]);
+  });
+
+  it('should reject malformed public event responses and records', async () => {
+    APP_CONFIG.features.useMockServices = false;
+    const getSpy = vi.spyOn(apiClient, 'get');
+
+    getSpy.mockResolvedValueOnce({
+      success: true,
+      data: { events: {} },
+    } as any);
+    await expect(eventsService.getPublicUpcomingEvents()).rejects.toThrow(
+      'Public events endpoint returned an invalid response'
+    );
+
+    getSpy.mockResolvedValueOnce({
+      success: true,
+      data: { events: [{ title: 'Missing required identifier', startTime: '2026-12-14T08:00:00.000Z' }] },
+    } as any);
+    await expect(eventsService.getPublicUpcomingEvents()).rejects.toThrow(
+      'Public events endpoint returned an invalid event'
+    );
+  });
+
+  it('should propagate public-event network failures', async () => {
+    APP_CONFIG.features.useMockServices = false;
+    const networkError = {
+      statusCode: 500,
+      code: 'NETWORK_ERROR',
+      message: 'Network request failed',
+    };
+    vi.spyOn(apiClient, 'get').mockRejectedValue(networkError);
+
+    await expect(eventsService.getPublicUpcomingEvents()).rejects.toBe(networkError);
+  });
+
+  it('should fetch public featured event or return null on no featured event', async () => {
+    APP_CONFIG.features.useMockServices = false;
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({
+      success: true,
+      data: null,
+    } as any);
+
+    await expect(eventsService.getPublicFeaturedEvent()).resolves.toBeNull();
+    expect(getSpy).toHaveBeenCalledWith('/public/events/featured');
+  });
+
+  it('should reject malformed public featured-event responses', async () => {
+    APP_CONFIG.features.useMockServices = false;
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      success: true,
+      data: { title: 'Missing required fields' },
+    } as any);
+
+    await expect(eventsService.getPublicFeaturedEvent()).rejects.toThrow(
+      'Public events endpoint returned an invalid event'
+    );
   });
 
   it('should filter events by category', async () => {
@@ -75,6 +174,8 @@ describe('Events Service', () => {
   });
 
   it('should fetch calendar semester schedule items', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-01T12:00:00.000Z'));
     const schedule = await eventsService.getSemesterSchedule();
     expect(Array.isArray(schedule)).toBe(true);
     expect(schedule.length).toBeGreaterThan(0);

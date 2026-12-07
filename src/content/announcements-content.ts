@@ -5,17 +5,17 @@
 
 export const ANNOUNCEMENTS_CONTENT = {
   header: {
-    badge: "Official Notices",
-    title: "Fellowship Announcements",
-    description: "Stay informed with official updates, weekly schedules, and executive communications.",
+    badge: "Fellowship Notices",
+    title: "Fellowship Notices",
+    description: "Stay informed with updates, weekly schedules, and fellowship communications.",
   },
   emptyState: {
-    title: "No Announcements Found",
-    description: "There are no official notices matching your search criteria or category filter.",
+    title: "No Announcements Yet",
+    description: "Fellowship notices will appear here once published.",
     resetButtonText: "Reset Filters",
   },
   offlineState: {
     title: "Offline Notice Mode",
-    description: "Showing pre-bundled announcements stored on device.",
+    description: "Network connectivity is unavailable. Reconnect to load new fellowship notices.",
   }
 };
