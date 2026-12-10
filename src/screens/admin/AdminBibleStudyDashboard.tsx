@@ -3,83 +3,165 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { AdminContextType } from './AdminLayout';
-import { 
-  BookOpen, 
-  Plus, 
-  CheckCircle2, 
+import {
+  Archive,
+  BookOpen,
+  Plus,
+  CheckCircle2,
   ExternalLink,
   Settings,
-  Sparkles,
-  Calendar,
-  Clock,
-  Send,
   AlertCircle,
   Loader2,
   Trash2,
-  Globe,
   ArrowLeft,
   Edit3,
-  X
+  X,
+  FileText,
+  Layers,
+  Inbox,
+  Send,
 } from 'lucide-react';
-import { 
-  bibleStudyService, 
-  isDateTuesday, 
-  getUpcomingTuesday, 
-  formatStudyDate 
+import {
+  bibleStudyService,
+  flattenNestedStudyGuide,
+  isDateTuesday,
+  getUpcomingTuesday,
+  formatStudyDate,
+  normalizeDocumentPreviewResponse,
 } from '../../services/bibleStudy/bibleStudy.service';
-import { 
-  BibleStudyItem, 
-  UploadOutlineResponse, 
-  ExtractedStudyFields, 
+import { academicSessionsService } from '../../services/academicSessions/academicSessions.service';
+import {
+  BibleStudyImport,
+  BibleStudyImportStatus,
+  BibleStudyItem,
+  BibleStudyPublicationStatus,
+  BibleStudySeries,
+  BibleStudySeriesDetail,
+  UploadOutlineResponse,
+  ExtractedStudy,
+  ExtractedStudyFields,
   DetectedScriptureReference,
-  BibleStudySeriesLessonPayload
+  BibleStudySeriesLessonPayload,
+  NestedListItem,
+  OriginalPdfInfo,
+  ScriptureReference,
 } from '../../types';
+import { AcademicSession } from '../../types/academicSession';
 import { StudyOutlineUpload } from '../../components/admin/StudyOutlineUpload';
-import { DetectedStudyEditor } from '../../components/admin/DetectedStudyEditor';
 import { StudyAliasManager } from '../../components/admin/StudyAliasManager';
-import BibleReferenceOverlay from '../../components/BibleReferenceOverlay';
+import {
+  DocumentPreviewPanel,
+  buildAcceptLessonsFromStudies,
+} from '../../components/admin/DocumentPreviewPanel';
+import { BibleStudyImportsPanel } from '../../components/admin/BibleStudyImportsPanel';
+import { BibleStudySeriesPanel } from '../../components/admin/BibleStudySeriesPanel';
+import { NestedStudyGuideEditor } from '../../components/admin/NestedStudyGuideEditor';
+import { StudyDocumentViewer } from '../../components/bibleStudy/StudyDocumentViewer';
+import BibleReferenceOverlay, {
+  OverlayReferenceInput,
+} from '../../components/BibleReferenceOverlay';
+
+type WorkspaceTab = 'lessons' | 'series' | 'imports';
 
 export const AdminBibleStudyDashboard: React.FC = () => {
   const navigate = useNavigate();
   const outletContext = useOutletContext<AdminContextType | null>();
   const activeRole = outletContext?.activeRole || 'Publicity Coordinator';
-  const [studies, setStudies] = useState<BibleStudyItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [showAliasManager, setShowAliasManager] = useState(false);
-  
-  // Multi-study upload and review state
-  const [detectedUpload, setDetectedUpload] = useState<UploadOutlineResponse | null>(null);
-  const [submittedStudyIds, setSubmittedStudyIds] = useState<Set<number>>(new Set());
-  const [reviewedLessons, setReviewedLessons] = useState<BibleStudySeriesLessonPayload[]>([]);
 
-  // Series Commit State
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('lessons');
+  const [showAliasManager, setShowAliasManager] = useState(false);
+
+  // Academic sessions for series assignment
+  const [academicSessions, setAcademicSessions] = useState<AcademicSession[]>([]);
+
+  // Lessons state
+  const [studies, setStudies] = useState<BibleStudyItem[]>([]);
+  const [lessonStatusFilter, setLessonStatusFilter] = useState<BibleStudyPublicationStatus | ''>('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [mutatingLessonId, setMutatingLessonId] = useState<string | null>(null);
+
+  // Import queue state
+  const [imports, setImports] = useState<BibleStudyImport[]>([]);
+  const [importsMeta, setImportsMeta] = useState({ total: 0, page: 1, limit: 20 });
+  const [importStatusFilter, setImportStatusFilter] = useState<BibleStudyImportStatus | ''>('');
+  const [isLoadingImports, setIsLoadingImports] = useState(false);
+  const [loadingImportId, setLoadingImportId] = useState<string | null>(null);
+
+  // Series state
+  const [seriesList, setSeriesList] = useState<BibleStudySeries[]>([]);
+  const [seriesMeta, setSeriesMeta] = useState({ total: 0, page: 1, limit: 20 });
+  const [isLoadingSeries, setIsLoadingSeries] = useState(false);
+  const [mutatingSeriesId, setMutatingSeriesId] = useState<string | null>(null);
+  const [selectedSeriesDetail, setSelectedSeriesDetail] = useState<BibleStudySeriesDetail | null>(null);
+  const [loadingSeriesDetailId, setLoadingSeriesDetailId] = useState<string | null>(null);
+
+  // Active Document Preview / Import Review state
+  const [activePreview, setActivePreview] = useState<UploadOutlineResponse | null>(null);
+  const [activeImportRecord, setActiveImportRecord] = useState<BibleStudyImport | null>(null);
+  const [editedStudies, setEditedStudies] = useState<ExtractedStudy[]>([]);
+  const [seriesTitle, setSeriesTitle] = useState('');
   const [seriesTheme, setSeriesTheme] = useState('');
   const [seriesStartDate, setSeriesStartDate] = useState(getUpcomingTuesday());
-  const [isSavingSeries, setIsSavingSeries] = useState(false);
-  const [seriesError, setSeriesError] = useState<string | null>(null);
+  const [seriesAcademicSessionId, setSeriesAcademicSessionId] = useState('');
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
+  const [isRejectingImport, setIsRejectingImport] = useState(false);
+  const [isAcceptingImport, setIsAcceptingImport] = useState(false);
+  const [acceptResultBanner, setAcceptResultBanner] = useState<{
+    acceptedSeriesId: string;
+    duplicate: boolean;
+  } | null>(null);
+  const [importActionError, setImportActionError] = useState<string | null>(null);
 
   // Manual Series Creation Modal State
   const [showNewSeriesModal, setShowNewSeriesModal] = useState(false);
+  const [manualSeriesTitle, setManualSeriesTitle] = useState('');
   const [manualTheme, setManualTheme] = useState('');
   const [manualStartDate, setManualStartDate] = useState(getUpcomingTuesday());
+  const [manualSessionId, setManualSessionId] = useState('');
   const [manualLessons, setManualLessons] = useState<BibleStudySeriesLessonPayload[]>([
     {
       lessonNumber: 1,
       topic: '',
+      theme: '',
       textRef: '',
       aim: '',
       introduction: '',
       studyGuide: [''],
       conclusion: '',
+      memoryVerseRef: '',
+      memoryVerseText: '',
       memoryVerse: { text: '', reference: '' },
-      prayerPoints: ['']
-    }
+      prayerPoints: [''],
+    },
   ]);
   const [isCreatingManualSeries, setIsCreatingManualSeries] = useState(false);
   const [manualSeriesError, setManualSeriesError] = useState<string | null>(null);
+
+  // Manual Standalone Lesson Modal State (POST /api/bible-study)
+  const [showNewLessonModal, setShowNewLessonModal] = useState(false);
+  const [newLessonForm, setNewLessonForm] = useState({
+    lessonNumber: 1,
+    studyHeading: '',
+    topic: '',
+    theme: '',
+    studyDate: getUpcomingTuesday(),
+    textRef: '',
+    textContent: '',
+    memoryVerseRef: '',
+    memoryVerseText: '',
+    aim: '',
+    introduction: '',
+    discussionQuestionsText: '',
+    conclusion: '',
+    prayerPointsText: '',
+    foodForThought: '',
+  });
+  const [newLessonNestedGuide, setNewLessonNestedGuide] = useState<NestedListItem[]>([]);
+  const [isCreatingLesson, setIsCreatingLesson] = useState(false);
+  const [newLessonError, setNewLessonError] = useState<string | null>(null);
 
   // Reschedule Modal State
   const [reschedulingStudy, setReschedulingStudy] = useState<BibleStudyItem | null>(null);
@@ -91,212 +173,452 @@ export const AdminBibleStudyDashboard: React.FC = () => {
   const [editingStudy, setEditingStudy] = useState<BibleStudyItem | null>(null);
   const [editForm, setEditForm] = useState<{
     lessonNumber: number;
+    studyHeading: string;
     topic: string;
     theme: string;
     textRef: string;
+    textContent: string;
     memoryVerseRef: string;
     memoryVerseText: string;
     aim: string;
+    aimsText: string;
     introduction: string;
     questionsText: string;
     conclusion: string;
+    foodForThought: string;
     prayerPointsText: string;
     scheduledDate: string;
   }>({
     lessonNumber: 1,
+    studyHeading: '',
     topic: '',
     theme: '',
     textRef: '',
+    textContent: '',
     memoryVerseRef: '',
     memoryVerseText: '',
     aim: '',
+    aimsText: '',
     introduction: '',
     questionsText: '',
     conclusion: '',
+    foodForThought: '',
     prayerPointsText: '',
-    scheduledDate: ''
+    scheduledDate: '',
   });
+  const [editNestedGuide, setEditNestedGuide] = useState<NestedListItem[]>([]);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
-  // Publishing State
-  const [publishingId, setPublishingId] = useState<string | null>(null);
+  // Original PDF Viewer Modal State
+  const [pdfModalLesson, setPdfModalLesson] = useState<BibleStudyItem | null>(null);
+  const [pdfModalInfo, setPdfModalInfo] = useState<OriginalPdfInfo | null>(null);
+  const [isLoadingOriginalPdf, setIsLoadingOriginalPdf] = useState(false);
+  const [originalPdfError, setOriginalPdfError] = useState<string | null>(null);
 
   // Scripture overlay viewer state
   const [activeOverlayRef, setActiveOverlayRef] = useState<string | null>(null);
-  const [activeOverlayObj, setActiveOverlayObj] = useState<DetectedScriptureReference | null>(null);
+  const [activeOverlayObj, setActiveOverlayObj] = useState<OverlayReferenceInput | null>(null);
 
   const [toastMsg, setToastMsg] = useState('');
 
-  const loadOutlines = async () => {
+  const triggerToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 4000);
+  };
+
+  const loadOutlines = useCallback(async (statusOverride?: BibleStudyPublicationStatus | '') => {
     setIsLoading(true);
     try {
-      const data = await bibleStudyService.getStudies();
+      const filterToUse = statusOverride !== undefined ? statusOverride : lessonStatusFilter;
+      const data = await bibleStudyService.getStudies(
+        filterToUse ? { status: filterToUse } : undefined
+      );
       setStudies(data);
     } catch (err) {
       console.error('Failed to load Bible studies', err);
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [lessonStatusFilter]);
+
+  const loadImports = useCallback(
+    async (page: number = 1, statusOverride?: BibleStudyImportStatus | '') => {
+      setIsLoadingImports(true);
+      try {
+        const statusToUse = statusOverride !== undefined ? statusOverride : importStatusFilter;
+        const result = await bibleStudyService.listImports({
+          page,
+          limit: 20,
+          ...(statusToUse ? { status: statusToUse } : {}),
+        });
+        setImports(result.imports);
+        setImportsMeta(result.meta);
+      } catch (err) {
+        console.warn('Failed to load imports queue:', err);
+      } finally {
+        setIsLoadingImports(false);
+      }
+    },
+    [importStatusFilter]
+  );
+
+  const loadSeries = useCallback(async (page: number = 1) => {
+    setIsLoadingSeries(true);
+    try {
+      const result = await bibleStudyService.listSeries({ page, limit: 20 });
+      setSeriesList(result.series);
+      setSeriesMeta(result.meta);
+    } catch (err) {
+      console.warn('Failed to load Bible study series:', err);
+    } finally {
+      setIsLoadingSeries(false);
+    }
+  }, []);
+
+  const loadAcademicSessions = useCallback(async () => {
+    try {
+      const [sessions, active] = await Promise.all([
+        academicSessionsService.getAcademicSessions(),
+        academicSessionsService.getActiveSession().catch(() => null),
+      ]);
+      setAcademicSessions(sessions);
+      if (active?.id) {
+        setSeriesAcademicSessionId((prev) => prev || active.id);
+        setManualSessionId((prev) => prev || active.id);
+      }
+    } catch {
+      // Optional academic session lookup
+    }
+  }, []);
 
   useEffect(() => {
     loadOutlines();
+    loadImports(1);
+    loadSeries(1);
+    loadAcademicSessions();
   }, []);
 
-  const triggerToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 3500);
+  const hydratePreviewForReview = (
+    preview: UploadOutlineResponse,
+    importRecord: BibleStudyImport | null = null
+  ) => {
+    setActivePreview(preview);
+    setActiveImportRecord(importRecord);
+    setImportActionError(null);
+    setAcceptResultBanner(
+      importRecord?.acceptedSeriesId
+        ? { acceptedSeriesId: importRecord.acceptedSeriesId, duplicate: false }
+        : null
+    );
+
+    const draft = (importRecord?.reviewedPayload || {}) as Record<string, any>;
+    const sourceStudies =
+      Array.isArray(draft.studies) && draft.studies.length > 0
+        ? (draft.studies as ExtractedStudy[])
+        : preview.studies;
+    setEditedStudies(sourceStudies);
+
+    const seriesDraft = draft.seriesDraft || {};
+    const firstTheme =
+      preview.document.mainThemes[0] ||
+      sourceStudies.find((s) => s.extracted.theme || s.extracted.subTheme)?.extracted.theme ||
+      '';
+    setSeriesTitle(
+      seriesDraft.title || preview.document.title || firstTheme || preview.document.originalFilename || ''
+    );
+    setSeriesTheme(seriesDraft.theme || firstTheme || '');
+    setSeriesStartDate(seriesDraft.startDate || getUpcomingTuesday());
+    if (seriesDraft.academicSessionId !== undefined) {
+      setSeriesAcademicSessionId(seriesDraft.academicSessionId || '');
+    }
   };
 
   const handleUploadSuccess = (response: UploadOutlineResponse) => {
-    setDetectedUpload(response);
-    setSubmittedStudyIds(new Set());
-    
-    // Extract first non-empty theme as default series theme
-    const foundTheme = response.studies.find(s => s.extracted.theme || s.extracted.subTheme);
-    setSeriesTheme(foundTheme?.extracted.theme || foundTheme?.extracted.subTheme || '');
-    setSeriesStartDate(getUpcomingTuesday());
-    setSeriesError(null);
-
-    // Convert detected studies into series lesson payloads
-    const initialLessons: BibleStudySeriesLessonPayload[] = response.studies.map((s, idx) => ({
-      lessonNumber: Number(s.extracted.lessonNumber) || (idx + 1),
-      title: s.extracted.title || s.extracted.topic || `Lesson ${idx + 1}`,
-      topic: s.extracted.title || s.extracted.topic || `Lesson ${idx + 1}`,
-      theme: s.extracted.subTheme || s.extracted.theme || '',
-      textRef: s.extracted.keyScripture || (s.extracted.textScriptures && s.extracted.textScriptures[0]) || '',
-      textContent: s.extracted.textContent || undefined,
-      aim: s.extracted.aim || (Array.isArray(s.extracted.aims) ? s.extracted.aims[0] : ''),
-      introduction: s.extracted.introduction || '',
-      studyGuide: (s.extracted.studyGuide && s.extracted.studyGuide.length > 0)
-        ? s.extracted.studyGuide.map(g => typeof g === 'string' ? g : (g.question || ''))
-        : (s.extracted.discussionQuestions && s.extracted.discussionQuestions.length > 0)
-          ? s.extracted.discussionQuestions
-          : [],
-      conclusion: s.extracted.conclusion || '',
-      memoryVerse: s.extracted.memoryVerse ? {
-        text: s.extracted.memoryVerse.text || '',
-        reference: s.extracted.memoryVerse.reference || ''
-      } : undefined,
-      prayerPoints: s.extracted.prayerPoints || []
-    }));
-
-    setReviewedLessons(initialLessons);
-    triggerToast(`Detected ${response.studiesFound} study outline ${response.studiesFound === 1 ? 'lesson' : 'lessons'} for review.`);
+    hydratePreviewForReview(response, null);
+    loadImports(1);
+    triggerToast(
+      `Processed "${response.document.title || response.document.originalFilename}": ${response.studiesFound} ${
+        response.studiesFound === 1 ? 'study' : 'studies'
+      } ready for review.`
+    );
   };
 
-  const handleUpdateReviewedLesson = (index: number, updatedFields: ExtractedStudyFields) => {
-    setReviewedLessons(prev => {
-      const copy = [...prev];
-      copy[index] = {
-        lessonNumber: Number(updatedFields.lessonNumber) || (index + 1),
-          title: updatedFields.title || updatedFields.topic || `Lesson ${index + 1}`,
-        topic: updatedFields.title || updatedFields.topic || `Lesson ${index + 1}`,
-          theme: updatedFields.subTheme || updatedFields.theme || '',
-        textRef: updatedFields.keyScripture || (updatedFields.textScriptures && updatedFields.textScriptures[0]) || '',
-        textContent: updatedFields.textContent || undefined,
-        aim: updatedFields.aim || (Array.isArray(updatedFields.aims) ? updatedFields.aims[0] : ''),
-        introduction: updatedFields.introduction || '',
-        studyGuide: (updatedFields.studyGuide && updatedFields.studyGuide.length > 0)
-          ? updatedFields.studyGuide.map(g => typeof g === 'string' ? g : (g.question || ''))
-          : (updatedFields.discussionQuestions && updatedFields.discussionQuestions.length > 0)
-            ? updatedFields.discussionQuestions
-            : [],
-        conclusion: updatedFields.conclusion || '',
-        memoryVerse: updatedFields.memoryVerse ? {
-          text: updatedFields.memoryVerse.text || '',
-          reference: updatedFields.memoryVerse.reference || ''
-        } : undefined,
-        prayerPoints: updatedFields.prayerPoints || []
-      };
-      return copy;
-    });
-  };
-
-  const handleSubmitIndividualStudy = async (index: number, updatedFields: ExtractedStudyFields) => {
+  const handleOpenImport = async (importId: string) => {
+    setLoadingImportId(importId);
+    setImportActionError(null);
     try {
-      handleUpdateReviewedLesson(index, updatedFields);
-      const submitted = await bibleStudyService.submitStudy(updatedFields);
-      setSubmittedStudyIds(prev => new Set(prev).add(index));
-      triggerToast(`Published Lesson ${updatedFields.lessonNumber || index + 1}: "${submitted.title}"`);
-      await loadOutlines();
+      const record = await bibleStudyService.getImportById(importId);
+      const preview = normalizeDocumentPreviewResponse({
+        ...record.extractedPayload,
+        importId: record.id,
+        outlineArchive: record.archiveUrl
+          ? {
+              provider: (record.archiveProvider as 'cloudinary') || 'cloudinary',
+              publicId: record.archivePublicId || '',
+              secureUrl: record.archiveUrl,
+              resourceType: 'raw',
+              format: record.archiveFormat || 'pdf',
+              sizeBytes: record.archiveBytes ?? record.sizeBytes,
+              sha256: record.sha256,
+              originalFilename: record.originalFilename,
+            }
+          : undefined,
+        persistence: {
+          previewOnly: true,
+          uploadToNeon: false,
+          importRecordSaved: true,
+          cloudinarySave: Boolean(record.archiveUrl),
+        },
+      });
+      hydratePreviewForReview(preview, record);
+      triggerToast(`Loaded import "${record.originalFilename}" (${record.status.replace('_', ' ')}).`);
     } catch (err: any) {
-      console.error('Failed to submit individual study:', err);
-      triggerToast(err?.message || 'Failed to submit study outline.');
-      throw err;
+      triggerToast(err?.message || 'Failed to load import details.');
+    } finally {
+      setLoadingImportId(null);
     }
   };
 
-  const handleCommitEntireSeries = async () => {
-    setSeriesError(null);
+  const handleStudyFieldsChange = (index: number, updatedFields: ExtractedStudyFields) => {
+    setEditedStudies((prev) =>
+      prev.map((study, idx) => {
+        if (idx !== index) return study;
+        const normalizedStudyGuide = Array.isArray(updatedFields.studyGuide)
+          ? updatedFields.studyGuide.map((item) =>
+              typeof item === 'string' ? item : item.question || item.heading || ''
+            )
+          : study.extracted.studyGuide;
+        return {
+          ...study,
+          extracted: {
+            ...study.extracted,
+            title: updatedFields.title !== undefined ? updatedFields.title : study.extracted.title,
+            studyHeading:
+              updatedFields.studyHeading !== undefined
+                ? updatedFields.studyHeading
+                : study.extracted.studyHeading,
+            topic: updatedFields.topic !== undefined ? updatedFields.topic : study.extracted.topic,
+            theme: updatedFields.theme !== undefined ? updatedFields.theme : study.extracted.theme,
+            subTheme:
+              updatedFields.subTheme !== undefined
+                ? updatedFields.subTheme
+                : study.extracted.subTheme,
+            textRef:
+              updatedFields.textRef !== undefined ? updatedFields.textRef : study.extracted.textRef,
+            textScriptures: Array.isArray(updatedFields.textScriptures)
+              ? updatedFields.textScriptures
+              : study.extracted.textScriptures,
+            textContent:
+              updatedFields.textContent !== undefined
+                ? updatedFields.textContent
+                : study.extracted.textContent,
+            memoryVerseRef:
+              updatedFields.memoryVerseRef !== undefined
+                ? updatedFields.memoryVerseRef
+                : study.extracted.memoryVerseRef,
+            memoryVerseText:
+              updatedFields.memoryVerseText !== undefined
+                ? updatedFields.memoryVerseText
+                : study.extracted.memoryVerseText,
+            aim: updatedFields.aim !== undefined ? updatedFields.aim : study.extracted.aim,
+            aims: Array.isArray(updatedFields.aims)
+              ? updatedFields.aims
+              : study.extracted.aims,
+            introduction:
+              updatedFields.introduction !== undefined
+                ? updatedFields.introduction
+                : study.extracted.introduction,
+            studyGuide: normalizedStudyGuide,
+            nestedStudyGuide: Array.isArray(updatedFields.nestedStudyGuide)
+              ? updatedFields.nestedStudyGuide
+              : study.extracted.nestedStudyGuide,
+            discussionQuestions: Array.isArray(updatedFields.discussionQuestions)
+              ? updatedFields.discussionQuestions
+              : study.extracted.discussionQuestions,
+            conclusion:
+              updatedFields.conclusion !== undefined
+                ? updatedFields.conclusion
+                : study.extracted.conclusion,
+            prayerPoints: Array.isArray(updatedFields.prayerPoints)
+              ? updatedFields.prayerPoints
+              : study.extracted.prayerPoints,
+            foodForThought:
+              updatedFields.foodForThought !== undefined
+                ? updatedFields.foodForThought
+                : study.extracted.foodForThought,
+            scriptureReferences: Array.isArray(updatedFields.scriptureReferences)
+              ? updatedFields.scriptureReferences
+              : study.extracted.scriptureReferences,
+            lessonNumber:
+              updatedFields.lessonNumber !== undefined && updatedFields.lessonNumber !== null
+                ? Number(updatedFields.lessonNumber)
+                : study.extracted.lessonNumber,
+          },
+        };
+      })
+    );
+  };
 
-    if (!seriesTheme.trim()) {
-      setSeriesError('Series theme is required.');
+  const buildReviewedPayloadSnapshot = () => {
+    if (!activePreview) return {};
+    const { importId: _omit, ...previewWithoutId } = activePreview;
+    return {
+      ...previewWithoutId,
+      studies: editedStudies,
+      seriesDraft: {
+        title: seriesTitle,
+        theme: seriesTheme,
+        startDate: seriesStartDate,
+        academicSessionId: seriesAcademicSessionId || null,
+      },
+    };
+  };
+
+  const handleSaveImportDraft = async () => {
+    if (!activePreview?.importId) {
+      setImportActionError('No persistent importId is available for this preview.');
+      return;
+    }
+    setImportActionError(null);
+    setIsSavingDraft(true);
+    try {
+      const updatedImport = await bibleStudyService.updateImportReview(
+        activePreview.importId,
+        buildReviewedPayloadSnapshot()
+      );
+      setActiveImportRecord(updatedImport);
+      await loadImports(importsMeta.page);
+      triggerToast('Saved import review draft to backend.');
+    } catch (err: any) {
+      setImportActionError(err?.message || 'Failed to save import review draft.');
+    } finally {
+      setIsSavingDraft(false);
+    }
+  };
+
+  const handleRejectImport = async (reason: string) => {
+    if (!activePreview?.importId) {
+      setImportActionError('No importId is available to reject.');
+      return;
+    }
+    setImportActionError(null);
+    setIsRejectingImport(true);
+    try {
+      const rejected = await bibleStudyService.rejectImport(activePreview.importId, reason);
+      setActiveImportRecord(rejected);
+      await loadImports(importsMeta.page);
+      triggerToast(`Import "${rejected.originalFilename}" marked as rejected.`);
+    } catch (err: any) {
+      setImportActionError(err?.message || 'Failed to reject import.');
+    } finally {
+      setIsRejectingImport(false);
+    }
+  };
+
+  const handleAcceptImport = async () => {
+    if (!activePreview?.importId) {
+      setImportActionError('No importId is available for acceptance.');
+      return;
+    }
+    setImportActionError(null);
+
+    const hasCloudinary =
+      Boolean(activePreview.outlineArchive?.secureUrl) ||
+      Boolean(activeImportRecord?.archiveUrl) ||
+      activePreview.persistence?.cloudinarySave === true;
+
+    if (!hasCloudinary) {
+      setImportActionError(
+        'Cannot accept this import without a valid Cloudinary PDF archive.'
+      );
       return;
     }
 
-    if (!seriesStartDate) {
-      setSeriesError('Series start date is required.');
+    if (!seriesTitle.trim()) {
+      setImportActionError('Series title is required.');
       return;
     }
 
     if (!isDateTuesday(seriesStartDate)) {
-      setSeriesError('Series start date must fall on a Tuesday (the backend uses this Tuesday to schedule subsequent weekly lessons).');
+      setImportActionError('Series start date must fall on a Tuesday.');
       return;
     }
 
-    if (reviewedLessons.length === 0) {
-      setSeriesError('No lessons available in this series to save.');
+    const lessonsInput = buildAcceptLessonsFromStudies(editedStudies, seriesTheme || seriesTitle);
+    if (lessonsInput.length === 0) {
+      setImportActionError('At least one lesson is required to create a series.');
       return;
     }
 
-    setIsSavingSeries(true);
+    setIsAcceptingImport(true);
     try {
-      const response = await bibleStudyService.createSeries({
-        title: seriesTheme.trim(),
-        theme: seriesTheme.trim(),
+      const result = await bibleStudyService.acceptImport(activePreview.importId, {
+        title: seriesTitle.trim(),
+        theme: seriesTheme.trim() || undefined,
         startDate: seriesStartDate,
-        lessons: reviewedLessons
+        academicSessionId: seriesAcademicSessionId || undefined,
+        lessons: lessonsInput,
       });
 
-      const returnedTheme = response.theme || response.series?.title || seriesTheme;
-      triggerToast(`Successfully created series "${returnedTheme}" with ${response.lessons.length} scheduled lessons!`);
-      setDetectedUpload(null);
-      setReviewedLessons([]);
-      await loadOutlines();
+      setAcceptResultBanner({
+        acceptedSeriesId: result.acceptedSeriesId,
+        duplicate: result.duplicate,
+      });
+      if (activeImportRecord) {
+        setActiveImportRecord({
+          ...activeImportRecord,
+          status: 'accepted',
+          acceptedSeriesId: result.acceptedSeriesId,
+        });
+      }
+      await Promise.all([loadOutlines(), loadSeries(1), loadImports(importsMeta.page)]);
+      triggerToast(
+        result.duplicate
+          ? 'Import was already accepted — returned existing series ID.'
+          : 'Import accepted! Draft series and Tuesday-scheduled lessons created.'
+      );
     } catch (err: any) {
-      console.error('Failed to create series:', err);
-      setSeriesError(err?.message || 'Failed to save Bible Study Series. Please check inputs.');
+      setImportActionError(err?.message || 'Failed to accept import.');
     } finally {
-      setIsSavingSeries(false);
+      setIsAcceptingImport(false);
     }
   };
 
+  // Manual Series handlers
   const handleManualAddLesson = () => {
-    setManualLessons(prev => [
+    setManualLessons((prev) => [
       ...prev,
       {
         lessonNumber: prev.length + 1,
         topic: '',
+        theme: '',
         textRef: '',
         aim: '',
         introduction: '',
         studyGuide: [''],
         conclusion: '',
+        memoryVerseRef: '',
+        memoryVerseText: '',
         memoryVerse: { text: '', reference: '' },
-        prayerPoints: ['']
-      }
+        prayerPoints: [''],
+      },
     ]);
   };
 
   const handleManualRemoveLesson = (idx: number) => {
     if (manualLessons.length <= 1) return;
-    setManualLessons(prev => prev.filter((_, i) => i !== idx).map((l, i) => ({ ...l, lessonNumber: i + 1 })));
+    setManualLessons((prev) =>
+      prev.filter((_, i) => i !== idx).map((l, i) => ({ ...l, lessonNumber: i + 1 }))
+    );
   };
 
-  const handleManualLessonChange = (idx: number, field: keyof BibleStudySeriesLessonPayload, value: any) => {
-    setManualLessons(prev => {
+  const handleManualLessonChange = (
+    idx: number,
+    field: keyof BibleStudySeriesLessonPayload,
+    value: any
+  ) => {
+    setManualLessons((prev) => {
       const copy = [...prev];
       copy[idx] = { ...copy[idx], [field]: value };
       return copy;
@@ -307,8 +629,9 @@ export const AdminBibleStudyDashboard: React.FC = () => {
     e.preventDefault();
     setManualSeriesError(null);
 
-    if (!manualTheme.trim()) {
-      setManualSeriesError('Series theme is required.');
+    const resolvedTitle = manualSeriesTitle.trim() || manualTheme.trim();
+    if (!resolvedTitle) {
+      setManualSeriesError('Series title or theme is required.');
       return;
     }
 
@@ -317,12 +640,12 @@ export const AdminBibleStudyDashboard: React.FC = () => {
       return;
     }
 
-    for (const [i, lesson] of manualLessons.entries()) {
-      if (!lesson.topic.trim()) {
+    for (let i = 0; i < manualLessons.length; i++) {
+      if (!manualLessons[i].topic.trim()) {
         setManualSeriesError(`Lesson ${i + 1} requires a topic title.`);
         return;
       }
-      if (!lesson.textRef?.trim()) {
+      if (!manualLessons[i].textRef.trim()) {
         setManualSeriesError(`Lesson ${i + 1} requires a scripture reference.`);
         return;
       }
@@ -331,31 +654,52 @@ export const AdminBibleStudyDashboard: React.FC = () => {
     setIsCreatingManualSeries(true);
     try {
       const response = await bibleStudyService.createSeries({
-        title: manualTheme.trim(),
-        theme: manualTheme.trim(),
+        title: resolvedTitle,
+        theme: manualTheme.trim() || undefined,
         startDate: manualStartDate,
-        lessons: manualLessons
+        academicSessionId: manualSessionId || undefined,
+        lessons: manualLessons.map((l, idx) => ({
+          lessonNumber: idx + 1,
+          title: l.topic.trim(),
+          topic: l.topic.trim(),
+          theme: l.theme?.trim() || manualTheme.trim() || resolvedTitle,
+          textRef: l.textRef.trim(),
+          memoryVerseRef: l.memoryVerseRef || l.memoryVerse?.reference || '',
+          memoryVerseText: l.memoryVerseText || l.memoryVerse?.text || '',
+          aim: l.aim || '',
+          introduction: l.introduction || '',
+          studyGuide: l.studyGuide || [],
+          discussionQuestions: l.discussionQuestions || [],
+          conclusion: l.conclusion || '',
+          prayerPoints: l.prayerPoints || [],
+        })),
       });
 
-      const returnedTheme = response.theme || response.series?.title || manualTheme;
-      triggerToast(`Series "${returnedTheme}" created with ${response.lessons.length} scheduled lessons!`);
+      const returnedTitle = response.series?.title || response.theme || resolvedTitle;
+      triggerToast(
+        `Series "${returnedTitle}" created with ${response.lessons.length} scheduled lessons!`
+      );
       setShowNewSeriesModal(false);
+      setManualSeriesTitle('');
       setManualTheme('');
       setManualStartDate(getUpcomingTuesday());
       setManualLessons([
         {
           lessonNumber: 1,
           topic: '',
+          theme: '',
           textRef: '',
           aim: '',
           introduction: '',
           studyGuide: [''],
           conclusion: '',
+          memoryVerseRef: '',
+          memoryVerseText: '',
           memoryVerse: { text: '', reference: '' },
-          prayerPoints: ['']
-        }
+          prayerPoints: [''],
+        },
       ]);
-      await loadOutlines();
+      await Promise.all([loadOutlines(), loadSeries(1)]);
     } catch (err: any) {
       setManualSeriesError(err?.message || 'Failed to create Bible Study series.');
     } finally {
@@ -363,19 +707,190 @@ export const AdminBibleStudyDashboard: React.FC = () => {
     }
   };
 
+  // Manual Standalone Lesson create (POST /api/bible-study)
+  const handleCreateManualLesson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNewLessonError(null);
+
+    if (!newLessonForm.topic.trim()) {
+      setNewLessonError('Lesson topic is required.');
+      return;
+    }
+    if (!newLessonForm.textRef.trim()) {
+      setNewLessonError('Text reference (textRef) is required.');
+      return;
+    }
+    if (!isDateTuesday(newLessonForm.studyDate)) {
+      setNewLessonError('Study date must fall on a Tuesday.');
+      return;
+    }
+
+    const discussionQuestions = newLessonForm.discussionQuestionsText
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const prayerPoints = newLessonForm.prayerPointsText
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    setIsCreatingLesson(true);
+    try {
+      const created = await bibleStudyService.createLesson({
+        lessonNumber: Number(newLessonForm.lessonNumber) || 1,
+        title: newLessonForm.topic.trim(),
+        studyHeading: newLessonForm.studyHeading.trim() || null,
+        topic: newLessonForm.topic.trim(),
+        theme: newLessonForm.theme.trim() || 'Fellowship Bible Study',
+        studyDate: newLessonForm.studyDate,
+        textRef: newLessonForm.textRef.trim(),
+        textContent: newLessonForm.textContent.trim() || undefined,
+        memoryVerseRef: newLessonForm.memoryVerseRef.trim(),
+        memoryVerseText: newLessonForm.memoryVerseText.trim(),
+        aim: newLessonForm.aim.trim(),
+        aims: newLessonForm.aim.trim() ? [newLessonForm.aim.trim()] : [],
+        introduction: newLessonForm.introduction.trim(),
+        nestedStudyGuide: newLessonNestedGuide,
+        studyGuide:
+          newLessonNestedGuide.length > 0
+            ? flattenNestedStudyGuide(newLessonNestedGuide)
+            : discussionQuestions,
+        discussionQuestions,
+        conclusion: newLessonForm.conclusion.trim(),
+        prayerPoints,
+        foodForThought: newLessonForm.foodForThought.trim() || null,
+      });
+
+      triggerToast(`Created draft lesson "${created.title}".`);
+      setShowNewLessonModal(false);
+      setNewLessonNestedGuide([]);
+      await loadOutlines();
+    } catch (err: any) {
+      setNewLessonError(err?.message || 'Failed to create Bible study lesson.');
+    } finally {
+      setIsCreatingLesson(false);
+    }
+  };
+
+  // Lesson status transitions
   const handlePublishStudy = async (studyId: string, title: string) => {
-    setPublishingId(studyId);
+    setMutatingLessonId(studyId);
     try {
       const updated = await bibleStudyService.publishStudy(studyId);
-      setStudies(prev => prev.map(s => s.id === studyId ? { ...s, publicationStatus: 'published', isPublished: true } : s));
+      setStudies((prev) =>
+        prev.map((s) =>
+          s.id === studyId ? { ...s, ...updated, publicationStatus: 'published', isPublished: true } : s
+        )
+      );
       triggerToast(`Published lesson: "${title}"`);
     } catch (err: any) {
       triggerToast(err?.message || 'Failed to publish lesson.');
     } finally {
-      setPublishingId(null);
+      setMutatingLessonId(null);
     }
   };
 
+  const handleUnpublishStudy = async (studyId: string, title: string) => {
+    setMutatingLessonId(studyId);
+    try {
+      const updated = await bibleStudyService.unpublishStudy(studyId);
+      setStudies((prev) =>
+        prev.map((s) =>
+          s.id === studyId ? { ...s, ...updated, publicationStatus: 'draft', isPublished: false } : s
+        )
+      );
+      triggerToast(`Moved lesson back to draft: "${title}"`);
+    } catch (err: any) {
+      triggerToast(err?.message || 'Failed to unpublish lesson.');
+    } finally {
+      setMutatingLessonId(null);
+    }
+  };
+
+  const handleArchiveStudy = async (studyId: string, title: string) => {
+    setMutatingLessonId(studyId);
+    try {
+      const updated = await bibleStudyService.archiveStudy(studyId);
+      setStudies((prev) =>
+        prev.map((s) =>
+          s.id === studyId ? { ...s, ...updated, publicationStatus: 'archived', isPublished: false } : s
+        )
+      );
+      triggerToast(`Archived lesson: "${title}"`);
+    } catch (err: any) {
+      triggerToast(err?.message || 'Failed to archive lesson.');
+    } finally {
+      setMutatingLessonId(null);
+    }
+  };
+
+  // Series detail / archive / restore
+  const handleInspectSeries = async (seriesId: string) => {
+    setLoadingSeriesDetailId(seriesId);
+    try {
+      const detail = await bibleStudyService.getSeriesById(seriesId);
+      setSelectedSeriesDetail(detail);
+      setActiveTab('series');
+    } catch (err: any) {
+      triggerToast(err?.message || 'Failed to load series details.');
+    } finally {
+      setLoadingSeriesDetailId(null);
+    }
+  };
+
+  const handleArchiveSeries = async (seriesId: string) => {
+    setMutatingSeriesId(seriesId);
+    try {
+      const updated = await bibleStudyService.archiveSeries(seriesId);
+      setSeriesList((prev) => prev.map((s) => (s.id === seriesId ? { ...s, ...updated } : s)));
+      if (selectedSeriesDetail?.id === seriesId) {
+        setSelectedSeriesDetail({ ...selectedSeriesDetail, status: updated.status });
+      }
+      triggerToast(`Series "${updated.title}" archived.`);
+    } catch (err: any) {
+      triggerToast(err?.message || 'Failed to archive series.');
+    } finally {
+      setMutatingSeriesId(null);
+    }
+  };
+
+  const handleRestoreSeries = async (seriesId: string) => {
+    setMutatingSeriesId(seriesId);
+    try {
+      const updated = await bibleStudyService.restoreSeries(seriesId);
+      setSeriesList((prev) => prev.map((s) => (s.id === seriesId ? { ...s, ...updated } : s)));
+      if (selectedSeriesDetail?.id === seriesId) {
+        setSelectedSeriesDetail({ ...selectedSeriesDetail, status: updated.status });
+      }
+      triggerToast(`Series "${updated.title}" restored.`);
+    } catch (err: any) {
+      triggerToast(err?.message || 'Failed to restore series.');
+    } finally {
+      setMutatingSeriesId(null);
+    }
+  };
+
+  // Original PDF modal
+  const handleViewOriginalPdf = async (study: BibleStudyItem) => {
+    setPdfModalLesson(study);
+    setPdfModalInfo(null);
+    setOriginalPdfError(null);
+    setIsLoadingOriginalPdf(true);
+    try {
+      const info = await bibleStudyService.getOriginalPdf(study.id);
+      if (!info) {
+        setOriginalPdfError('No original PDF archive is attached to this lesson.');
+      } else {
+        setPdfModalInfo(info);
+      }
+    } catch (err: any) {
+      setOriginalPdfError(err?.message || 'Failed to load original PDF for this lesson.');
+    } finally {
+      setIsLoadingOriginalPdf(false);
+    }
+  };
+
+  // Reschedule modal
   const handleRescheduleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reschedulingStudy) return;
@@ -388,12 +903,18 @@ export const AdminBibleStudyDashboard: React.FC = () => {
 
     setIsRescheduling(true);
     try {
-      const updated = await bibleStudyService.rescheduleStudy(reschedulingStudy.id, newRescheduleDate);
-      setStudies(prev => prev.map(s => s.id === reschedulingStudy.id ? { 
-        ...s, 
-        scheduledDate: newRescheduleDate,
-        date: formatStudyDate(newRescheduleDate)
-      } : s));
+      await bibleStudyService.rescheduleStudy(reschedulingStudy.id, newRescheduleDate);
+      setStudies((prev) =>
+        prev.map((s) =>
+          s.id === reschedulingStudy.id
+            ? {
+                ...s,
+                scheduledDate: newRescheduleDate,
+                date: formatStudyDate(newRescheduleDate),
+              }
+            : s
+        )
+      );
       triggerToast(`Rescheduled lesson to ${formatStudyDate(newRescheduleDate)}`);
       setReschedulingStudy(null);
     } catch (err: any) {
@@ -403,6 +924,7 @@ export const AdminBibleStudyDashboard: React.FC = () => {
     }
   };
 
+  // Edit Lesson modal
   const openEditStudyModal = async (study: BibleStudyItem) => {
     setEditError(null);
     let source = study;
@@ -410,7 +932,7 @@ export const AdminBibleStudyDashboard: React.FC = () => {
       const full = await bibleStudyService.getStudyById(study.id);
       if (full) source = full;
     } catch {
-      // Fall back to list item if detail fetch is unavailable
+      // Fallback to list item
     }
 
     const questionsList =
@@ -419,17 +941,22 @@ export const AdminBibleStudyDashboard: React.FC = () => {
         : (source.studyGuide || []).map((q) => q.question).filter(Boolean);
 
     setEditingStudy(source);
+    setEditNestedGuide(Array.isArray(source.nestedStudyGuide) ? source.nestedStudyGuide : []);
     setEditForm({
       lessonNumber: source.lessonNumber || 1,
+      studyHeading: source.studyHeading || '',
       topic: source.title || source.topic || '',
       theme: source.theme || source.annualTheme || source.subTheme || '',
-      textRef: source.keyScripture || source.textRef || '',
+      textRef: source.textRef || source.keyScripture || '',
+      textContent: source.textContent || '',
       memoryVerseRef: source.memoryVerse?.reference || '',
       memoryVerseText: source.memoryVerse?.text || '',
       aim: source.aim || source.aims?.[0] || '',
+      aimsText: (source.aims || (source.aim ? [source.aim] : [])).join('\n'),
       introduction: source.introduction || '',
       questionsText: questionsList.join('\n'),
       conclusion: source.conclusion || '',
+      foodForThought: source.foodForThought || '',
       prayerPointsText: (source.prayerPoints || []).join('\n'),
       scheduledDate: source.scheduledDate || '',
     });
@@ -461,22 +988,32 @@ export const AdminBibleStudyDashboard: React.FC = () => {
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean);
+    const parsedAims = editForm.aimsText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
 
     setIsSavingEdit(true);
     try {
       const updated = await bibleStudyService.updateStudy(editingStudy.id, {
         lessonNumber: Number(editForm.lessonNumber) || 1,
+        studyHeading: editForm.studyHeading.trim() || null,
         topic: editForm.topic.trim(),
         title: editForm.topic.trim(),
         theme: editForm.theme.trim(),
         textRef: editForm.textRef.trim(),
+        textContent: editForm.textContent.trim() || undefined,
         memoryVerseRef: editForm.memoryVerseRef.trim(),
         memoryVerseText: editForm.memoryVerseText.trim(),
-        aim: editForm.aim.trim(),
+        aim: editForm.aim.trim() || parsedAims[0] || '',
+        aims: parsedAims.length > 0 ? parsedAims : editForm.aim.trim() ? [editForm.aim.trim()] : [],
         introduction: editForm.introduction.trim(),
+        nestedStudyGuide: editNestedGuide,
+        studyGuide:
+          editNestedGuide.length > 0 ? flattenNestedStudyGuide(editNestedGuide) : parsedQuestions,
         discussionQuestions: parsedQuestions,
-        studyGuide: parsedQuestions,
         conclusion: editForm.conclusion.trim(),
+        foodForThought: editForm.foodForThought.trim() || null,
         prayerPoints: parsedPrayers,
         ...(editForm.scheduledDate.trim() ? { scheduledDate: editForm.scheduledDate.trim() } : {}),
       });
@@ -493,14 +1030,16 @@ export const AdminBibleStudyDashboard: React.FC = () => {
     }
   };
 
-  const handleOpenPassage = (ref: DetectedScriptureReference) => {
+  const handleOpenPassage = (ref: DetectedScriptureReference | ScriptureReference) => {
     setActiveOverlayRef(ref.raw);
     setActiveOverlayObj(ref);
   };
 
+  const publishedCount = studies.filter((s) => s.publicationStatus === 'published' || s.isPublished).length;
+  const draftCount = studies.filter((s) => s.publicationStatus === 'draft' || !s.isPublished).length;
+
   return (
-    <div className="space-y-6 sm:space-y-8 select-none" id="bible-study-coordinator-workspace">
-      
+    <div className="space-y-6 sm:space-y-8" id="bible-study-coordinator-workspace">
       {/* Toast Notification */}
       {toastMsg && (
         <div className="fixed bottom-5 right-5 bg-[#5B0617] text-white px-4 py-2.5 rounded-xl shadow-lg border border-[#7A1F2B] text-xs font-bold z-50 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
@@ -533,12 +1072,13 @@ export const AdminBibleStudyDashboard: React.FC = () => {
             Bible Study Outlines &amp; Curriculum
           </h1>
           <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl">
-            Upload syllabus PDFs, create curriculum series, edit extracted or published lessons, and schedule weekly Tuesday Bible studies.
+            Upload syllabus PDFs, review persistent imports, manage Tuesday curriculum series, and publish weekly Bible studies.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
+            type="button"
             onClick={() => setShowAliasManager(!showAliasManager)}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-[#18181B] text-xs font-bold transition-all cursor-pointer"
             id="bs-toggle-aliases-btn"
@@ -548,6 +1088,20 @@ export const AdminBibleStudyDashboard: React.FC = () => {
           </button>
 
           <button
+            type="button"
+            onClick={() => {
+              setNewLessonError(null);
+              setShowNewLessonModal(true);
+            }}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#5B0617]/30 bg-white hover:bg-[#5B0617]/5 text-[#5B0617] text-xs font-bold transition-all cursor-pointer"
+            id="bs-create-lesson-btn"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Lesson</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowNewSeriesModal(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs font-bold transition-all shadow-sm shrink-0 cursor-pointer"
             id="bs-create-series-btn"
@@ -559,153 +1113,48 @@ export const AdminBibleStudyDashboard: React.FC = () => {
       </section>
 
       {/* Optional Aliases Manager Accordion */}
-      {showAliasManager && (
-        <StudyAliasManager />
-      )}
+      {showAliasManager && <StudyAliasManager />}
 
       {/* PDF Multi-Study Upload Component */}
       <StudyOutlineUpload onUploadSuccess={handleUploadSuccess} />
 
-      {/* Multi-Study Review Section */}
-      {detectedUpload && detectedUpload.studies.length > 0 && (
-        <section className="space-y-4" id="detected-studies-review-section">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#5B0617] text-white p-4 sm:p-5 rounded-2xl shadow-sm">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center font-bold">
-                <Sparkles className="w-5 h-5 text-amber-300" />
-              </div>
-              <div>
-                <h2 className="font-serif font-bold text-base tracking-tight">
-                  Multi-Study Review ({detectedUpload.studiesFound} {detectedUpload.studiesFound === 1 ? 'Study' : 'Studies'} Detected)
-                </h2>
-                <p className="text-xs text-white/80">
-                  Inspect and edit fields for each study. Then save the entire series with scheduled Tuesday dates, or approve individual lessons.
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => {
-                setDetectedUpload(null);
-                setReviewedLessons([]);
-              }}
-              className="text-xs font-medium text-white/70 hover:text-white underline self-start sm:self-auto cursor-pointer"
-            >
-              Dismiss Review
-            </button>
-          </div>
-
-          {/* SAVE ENTIRE SERIES CONTROL PANEL */}
-          <div className="bg-[#FAF8F5] border-2 border-[#5B0617]/20 p-5 rounded-2xl space-y-4 shadow-2xs" id="commit-series-panel">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-serif font-bold text-sm sm:text-base text-[#18181B] flex items-center gap-2">
-                  <Send className="w-4 h-4 text-[#5B0617]" />
-                  <span>Save Entire Series at Once</span>
-                </h3>
-                <p className="text-xs text-[#52525B] mt-0.5">
-                  Submits all {reviewedLessons.length} reviewed lessons to <code className="bg-white px-1.5 py-0.5 rounded text-[11px] font-mono border">POST /api/bible-study/series</code>. The backend schedules each lesson 7 days apart starting from your chosen Tuesday.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div>
-                <label className="block font-bold text-[#18181B] mb-1">
-                  Series Theme *
-                </label>
-                <input
-                  type="text"
-                  value={seriesTheme}
-                  onChange={(e) => setSeriesTheme(e.target.value)}
-                  placeholder="e.g. The Reign of God: Marriage and Christian Lifestyle"
-                  className="w-full px-3 py-2 bg-white rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617] font-medium"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="font-bold text-[#18181B]">
-                    Series Start Date (Must be a Tuesday) *
-                  </label>
-                  {!isDateTuesday(seriesStartDate) && (
-                    <button
-                      type="button"
-                      onClick={() => setSeriesStartDate(getUpcomingTuesday())}
-                      className="text-[10px] text-[#5B0617] font-bold hover:underline cursor-pointer"
-                    >
-                      Use Next Tuesday
-                    </button>
-                  )}
-                </div>
-                <input
-                  type="date"
-                  value={seriesStartDate}
-                  onChange={(e) => setSeriesStartDate(e.target.value)}
-                  className={`w-full px-3 py-2 bg-white rounded-xl border font-medium focus:outline-none ${
-                    isDateTuesday(seriesStartDate) 
-                      ? 'border-[#E4E4E7] focus:border-[#5B0617]' 
-                      : 'border-amber-400 bg-amber-50 focus:border-amber-500'
-                  }`}
-                />
-                {!isDateTuesday(seriesStartDate) ? (
-                  <p className="text-[11px] text-amber-700 mt-1 flex items-center gap-1 font-medium">
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    <span>Selected date is not a Tuesday. The backend requires start date to fall on a Tuesday.</span>
-                  </p>
-                ) : (
-                  <p className="text-[11px] text-emerald-700 mt-1 flex items-center gap-1 font-medium">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Valid Tuesday start date ({formatStudyDate(seriesStartDate)}).</span>
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {seriesError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{seriesError}</span>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E4E4E7]">
-              <button
-                type="button"
-                onClick={handleCommitEntireSeries}
-                disabled={isSavingSeries || !isDateTuesday(seriesStartDate)}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white text-xs font-bold transition-all shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                id="commit-series-submit-btn"
-              >
-                {isSavingSeries ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Saving Series...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4" />
-                    <span>Save & Schedule Series ({reviewedLessons.length} Lessons)</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-6">
-            {detectedUpload.studies.map((studyItem, idx) => (
-              <DetectedStudyEditor
-                key={studyItem.id || idx}
-                study={studyItem}
-                index={idx}
-                total={detectedUpload.studies.length}
-                isSubmitted={submittedStudyIds.has(idx)}
-                onSubmitStudy={(updated) => handleSubmitIndividualStudy(idx, updated)}
-                onOpenPassage={handleOpenPassage}
-              />
-            ))}
-          </div>
-        </section>
+      {/* Active Document Preview & Import Lifecycle Panel */}
+      {activePreview && (
+        <DocumentPreviewPanel
+          preview={activePreview}
+          importStatus={activeImportRecord?.status || 'pending_review'}
+          archiveUrl={activeImportRecord?.archiveUrl}
+          rejectionReason={activeImportRecord?.rejectionReason}
+          acceptedSeriesId={activeImportRecord?.acceptedSeriesId}
+          editedStudies={editedStudies}
+          onStudyFieldsChange={handleStudyFieldsChange}
+          seriesTitle={seriesTitle}
+          onSeriesTitleChange={setSeriesTitle}
+          seriesTheme={seriesTheme}
+          onSeriesThemeChange={setSeriesTheme}
+          seriesStartDate={seriesStartDate}
+          onSeriesStartDateChange={setSeriesStartDate}
+          academicSessionId={seriesAcademicSessionId}
+          onAcademicSessionIdChange={setSeriesAcademicSessionId}
+          academicSessions={academicSessions}
+          onSaveDraft={handleSaveImportDraft}
+          isSavingDraft={isSavingDraft}
+          onRejectImport={handleRejectImport}
+          isRejecting={isRejectingImport}
+          onAcceptImport={handleAcceptImport}
+          isAccepting={isAcceptingImport}
+          acceptResultBanner={acceptResultBanner}
+          actionError={importActionError}
+          onDismiss={() => {
+            setActivePreview(null);
+            setActiveImportRecord(null);
+            setEditedStudies([]);
+            setAcceptResultBanner(null);
+            setImportActionError(null);
+          }}
+          onOpenPassage={handleOpenPassage}
+          onViewAcceptedSeries={handleInspectSeries}
+        />
       )}
 
       {/* Scripture Reference Viewer Overlay */}
@@ -718,178 +1167,408 @@ export const AdminBibleStudyDashboard: React.FC = () => {
             setActiveOverlayRef(null);
             setActiveOverlayObj(null);
           }}
-          initialVersionId={activeOverlayObj?.translationId || 'KJV'}
+          initialVersionId={
+            (activeOverlayObj && 'translationLabel' in activeOverlayObj && activeOverlayObj.translationLabel) ||
+            (activeOverlayObj && 'translationId' in activeOverlayObj && activeOverlayObj.translationId) ||
+            'KJV'
+          }
         />
       )}
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-xs">
-          <span className="text-[10px] font-bold uppercase text-[#52525B] block mb-1">Total Study Outlines</span>
+          <span className="text-[10px] font-bold uppercase text-[#52525B] block mb-1">
+            Total Study Lessons
+          </span>
           <div className="text-2xl font-bold text-[#18181B]">
             {isLoading ? '...' : studies.length}
           </div>
-          <span className="text-[11px] text-emerald-700 font-medium">Database curriculum items</span>
+          <span className="text-[11px] text-emerald-700 font-medium">
+            {publishedCount} published • {draftCount} draft/archived
+          </span>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-xs">
-          <span className="text-[10px] font-bold uppercase text-[#52525B] block mb-1">Study Categories</span>
+          <span className="text-[10px] font-bold uppercase text-[#52525B] block mb-1">
+            Curriculum Series
+          </span>
           <div className="text-2xl font-bold text-blue-900">
-            {isLoading ? '...' : Array.from(new Set(studies.map(s => s.subTheme || s.theme).filter(Boolean))).length}
+            {isLoadingSeries ? '...' : seriesMeta.total || seriesList.length}
           </div>
-          <span className="text-[11px] text-[#52525B] font-medium">Distinct series & themes</span>
+          <span className="text-[11px] text-[#52525B] font-medium">
+            Tuesday-scheduled series
+          </span>
+        </div>
+
+        <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-xs">
+          <span className="text-[10px] font-bold uppercase text-[#52525B] block mb-1">
+            PDF Imports
+          </span>
+          <div className="text-2xl font-bold text-[#5B0617]">
+            {isLoadingImports ? '...' : importsMeta.total || imports.length}
+          </div>
+          <span className="text-[11px] text-[#52525B] font-medium">
+            Persistent review records
+          </span>
         </div>
       </div>
 
-      {/* Primary Task Cards */}
-      <div className="space-y-4">
-        <h2 className="text-base font-serif font-bold text-[#18181B]">
-          Bible Study Reader Preview
-        </h2>
-
-        <div className="grid grid-cols-1 gap-4">
-          {/* Module 1: Weekly Study Outlines */}
-          <div 
-            onClick={() => navigate('/bible-study')}
-            className="group bg-white p-5 rounded-2xl border border-[#E4E4E7] hover:border-[#5B0617] hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
-          >
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 text-blue-900 flex items-center justify-center font-bold">
-                  <BookOpen className="w-5 h-5" />
-                </div>
-                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-blue-100 text-blue-900">
-                  CURRICULUM
-                </span>
-              </div>
-              <h3 className="font-serif font-bold text-base text-[#18181B] group-hover:text-[#5B0617] transition-colors">
-                Bible Study Reader & Outlines
-              </h3>
-              <p className="text-xs text-[#52525B]">
-                View published study materials as members see them, inspect discussion questions, and test scripture references.
-              </p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-[#E4E4E7] flex items-center justify-between text-xs font-bold text-[#5B0617]">
-              <span>Open Member Bible Study</span>
-              <ExternalLink className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Outlines List */}
-      <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
-          <div>
-            <h2 className="font-serif font-bold text-base text-[#18181B]">
-              Active & Published Study Outlines
-            </h2>
-            <p className="text-xs text-[#52525B]">Curriculum topics prepared for fellowship weekly studies.</p>
-          </div>
+      {/* Workspace Navigation Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E4E7] pb-2">
+        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Bible Study management views">
           <button
-            onClick={() => setShowNewSeriesModal(true)}
-            className="text-xs font-bold text-[#5B0617] hover:underline flex items-center gap-1 cursor-pointer"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'lessons'}
+            onClick={() => setActiveTab('lessons')}
+            id="bs-tab-lessons"
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeTab === 'lessons'
+                ? 'bg-[#5B0617] text-white shadow-xs'
+                : 'bg-white border border-[#E4E4E7] text-[#52525B] hover:text-[#18181B]'
+            }`}
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create Series</span>
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Lessons ({studies.length})</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'series'}
+            onClick={() => setActiveTab('series')}
+            id="bs-tab-series"
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeTab === 'series'
+                ? 'bg-[#5B0617] text-white shadow-xs'
+                : 'bg-white border border-[#E4E4E7] text-[#52525B] hover:text-[#18181B]'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Series ({seriesList.length})</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'imports'}
+            onClick={() => setActiveTab('imports')}
+            id="bs-tab-imports"
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              activeTab === 'imports'
+                ? 'bg-[#5B0617] text-white shadow-xs'
+                : 'bg-white border border-[#E4E4E7] text-[#52525B] hover:text-[#18181B]'
+            }`}
+          >
+            <Inbox className="w-3.5 h-3.5" />
+            <span>Import Queue ({imports.length})</span>
           </button>
         </div>
 
-        {isLoading ? (
-          <div className="py-8 text-center text-xs text-[#52525B]">Loading study curriculum...</div>
-        ) : studies.length === 0 ? (
-          <div className="py-8 text-center text-xs text-[#71717A]">
-            No study outlines published yet. Upload a syllabus PDF or create a series above.
+        <button
+          type="button"
+          onClick={() => navigate('/bible-study')}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5B0617] hover:underline cursor-pointer"
+        >
+          <span>Open Member Bible Study</span>
+          <ExternalLink className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* TAB 1: LESSONS LIBRARY */}
+      {activeTab === 'lessons' && (
+        <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 shadow-sm space-y-4" id="bs-lessons-panel">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E4E4E7] pb-3">
+            <div>
+              <h2 className="font-serif font-bold text-base text-[#18181B]">
+                Active &amp; Published Study Outlines
+              </h2>
+              <p className="text-xs text-[#52525B]">
+                Manage draft, published, and archived Bible study lessons, schedules, and original PDFs.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={lessonStatusFilter}
+                onChange={(e) => {
+                  const val = e.target.value as BibleStudyPublicationStatus | '';
+                  setLessonStatusFilter(val);
+                  loadOutlines(val);
+                }}
+                aria-label="Filter lessons by publication status"
+                id="bs-lessons-status-filter"
+                className="px-3 py-1.5 rounded-xl border border-[#E4E4E7] bg-white text-xs font-semibold text-[#18181B]"
+              >
+                <option value="">All Statuses</option>
+                <option value="draft">Draft Only</option>
+                <option value="published">Published Only</option>
+                <option value="archived">Archived Only</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setShowNewSeriesModal(true)}
+                className="text-xs font-bold text-[#5B0617] hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create Series</span>
+              </button>
+            </div>
           </div>
-        ) : (
-          <div className="space-y-3">
-            {studies.map((item) => {
-              const isDraft = item.publicationStatus === 'draft' || !item.isPublished;
-              const formattedDate = item.scheduledDate ? formatStudyDate(item.scheduledDate) : item.date;
 
-              return (
-                <div 
-                  key={item.id}
-                  className="p-4 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-[#5B0617]/30 transition-all"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-100 text-emerald-900 border border-emerald-200">
-                        {item.subTheme || item.theme || 'Curriculum'}
-                      </span>
+          {isLoading ? (
+            <div className="py-8 text-center text-xs text-[#52525B]">Loading study curriculum...</div>
+          ) : studies.length === 0 ? (
+            <div className="py-8 text-center text-xs text-[#71717A]">
+              No study outlines match this filter yet. Upload a syllabus PDF, accept an import, or create a lesson above.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {studies.map((item) => {
+                const pubStatus = item.publicationStatus || (item.isPublished ? 'published' : 'draft');
+                const isDraft = pubStatus === 'draft';
+                const isPublished = pubStatus === 'published';
+                const isArchived = pubStatus === 'archived';
+                const isMutating = mutatingLessonId === item.id;
+                const formattedDate = item.scheduledDate
+                  ? formatStudyDate(item.scheduledDate)
+                  : item.date;
 
-                      {/* Publication Status Badge */}
-                      <span className={`px-2 py-0.5 text-[10px] font-bold rounded uppercase tracking-wider ${
-                        isDraft 
-                          ? 'bg-amber-100 text-amber-900 border border-amber-200' 
-                          : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                      }`}>
-                        {isDraft ? 'Draft' : 'Published'}
-                      </span>
+                return (
+                  <div
+                    key={item.id}
+                    className="p-4 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:border-[#5B0617]/30 transition-all"
+                    data-testid={`lesson-row-${item.id}`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-100 text-emerald-900 border border-emerald-200">
+                          {item.subTheme || item.theme || 'Curriculum'}
+                        </span>
 
-                      <span className="text-xs text-[#52525B] font-semibold">
-                        Lesson {item.lessonNumber} • {formattedDate}
-                      </span>
+                        <span
+                          className={`px-2 py-0.5 text-[10px] font-bold rounded uppercase tracking-wider border ${
+                            isPublished
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : isArchived
+                              ? 'bg-zinc-100 text-zinc-700 border-zinc-300'
+                              : 'bg-amber-100 text-amber-900 border-amber-200'
+                          }`}
+                        >
+                          {pubStatus}
+                        </span>
+
+                        <span className="text-xs text-[#52525B] font-semibold">
+                          Lesson {item.lessonNumber}
+                          {formattedDate ? ` • ${formattedDate}` : ''}
+                        </span>
+
+                        {item.sourcePageRange && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white border border-[#E4E4E7] text-[#5B0617]">
+                            Pages {item.sourcePageRange.startPage}–{item.sourcePageRange.endPage}
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="font-serif font-bold text-sm text-[#18181B]">
+                        {item.studyHeading ? `${item.studyHeading}: ` : ''}
+                        {item.title || item.topic}
+                      </h3>
+
+                      <p className="text-xs text-[#52525B]">
+                        Scripture:{' '}
+                        <strong className="text-[#5B0617]">
+                          {item.textRef || item.keyScripture || '—'}
+                        </strong>
+                        {item.memoryVerse?.reference && (
+                          <span> • Memory Verse: {item.memoryVerse.reference}</span>
+                        )}
+                      </p>
                     </div>
 
-                    <h3 className="font-serif font-bold text-sm text-[#18181B]">
-                      {item.title || item.topic}
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {isDraft && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handlePublishStudy(item.id, item.title || item.topic || 'Lesson')
+                          }
+                          disabled={isMutating}
+                          id={`bs-publish-study-btn-${item.id}`}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          {isMutating ? 'Updating...' : 'Publish'}
+                        </button>
+                      )}
 
-                    <p className="text-xs text-[#52525B]">
-                      Scripture: <strong className="text-[#5B0617]">{item.keyScripture || item.textRef}</strong>
-                      {item.memoryVerse?.reference && <span> • Memory Verse: {item.memoryVerse.reference}</span>}
-                    </p>
-                  </div>
+                      {isPublished && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUnpublishStudy(item.id, item.title || item.topic || 'Lesson')
+                          }
+                          disabled={isMutating}
+                          id={`bs-unpublish-study-btn-${item.id}`}
+                          className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          {isMutating ? 'Updating...' : 'Unpublish'}
+                        </button>
+                      )}
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {/* Publish Button for Drafts */}
-                    {isDraft && (
+                      {!isArchived && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleArchiveStudy(item.id, item.title || item.topic || 'Lesson')
+                          }
+                          disabled={isMutating}
+                          id={`bs-archive-study-btn-${item.id}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          <Archive className="w-3.5 h-3.5" />
+                          <span>Archive</span>
+                        </button>
+                      )}
+
                       <button
-                        onClick={() => handlePublishStudy(item.id, item.title || item.topic || 'Lesson')}
-                        disabled={publishingId === item.id}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                        title="Publish this lesson to members"
+                        type="button"
+                        onClick={() => openEditStudyModal(item)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] hover:border-[#5B0617] hover:text-[#5B0617] text-xs font-semibold text-[#18181B] cursor-pointer"
+                        id={`bs-edit-study-btn-${item.id}`}
                       >
-                        {publishingId === item.id ? 'Publishing...' : 'Publish'}
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
                       </button>
-                    )}
 
-                    {/* Edit Study Button */}
-                    <button
-                      onClick={() => openEditStudyModal(item)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] hover:border-[#5B0617] hover:text-[#5B0617] text-xs font-semibold text-[#18181B] cursor-pointer"
-                      id={`bs-edit-study-btn-${item.id}`}
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReschedulingStudy(item);
+                          setNewRescheduleDate(item.scheduledDate || getUpcomingTuesday());
+                          setRescheduleError(null);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] hover:bg-zinc-100 text-xs font-medium text-[#18181B] cursor-pointer"
+                      >
+                        Reschedule
+                      </button>
 
-                    {/* Reschedule Button */}
-                    <button
-                      onClick={() => {
-                        setReschedulingStudy(item);
-                        setNewRescheduleDate(item.scheduledDate || getUpcomingTuesday());
-                        setRescheduleError(null);
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] hover:bg-zinc-100 text-xs font-medium text-[#18181B] cursor-pointer"
-                    >
-                      Reschedule
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handleViewOriginalPdf(item)}
+                        id={`bs-original-pdf-btn-${item.id}`}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] hover:border-[#5B0617] text-xs font-medium text-[#18181B] cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-[#5B0617]" />
+                        <span>Original PDF</span>
+                      </button>
 
-                    <button
-                      onClick={() => navigate(`/bible-study/read/${item.id}`)}
-                      className="px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] hover:bg-[#FAF8F5] text-xs font-medium text-[#18181B] cursor-pointer"
-                    >
-                      Preview
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/bible-study/read/${item.id}?preview=admin`)}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-[#E4E4E7] hover:bg-[#FAF8F5] text-xs font-medium text-[#18181B] cursor-pointer"
+                      >
+                        Preview
+                      </button>
+                    </div>
                   </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: SERIES MANAGEMENT */}
+      {activeTab === 'series' && (
+        <BibleStudySeriesPanel
+          seriesList={seriesList}
+          meta={seriesMeta}
+          isLoading={isLoadingSeries}
+          mutatingSeriesId={mutatingSeriesId}
+          selectedSeriesDetail={selectedSeriesDetail}
+          loadingDetailId={loadingSeriesDetailId}
+          onRefresh={() => loadSeries(seriesMeta.page)}
+          onPageChange={(page) => loadSeries(page)}
+          onInspectSeries={handleInspectSeries}
+          onCloseDetail={() => setSelectedSeriesDetail(null)}
+          onArchiveSeries={handleArchiveSeries}
+          onRestoreSeries={handleRestoreSeries}
+          onOpenManualSeriesModal={() => setShowNewSeriesModal(true)}
+          onOpenLessonPreview={(lessonId) => navigate(`/bible-study/read/${lessonId}?preview=admin`)}
+        />
+      )}
+
+      {/* TAB 3: IMPORT HISTORY / QUEUE */}
+      {activeTab === 'imports' && (
+        <BibleStudyImportsPanel
+          imports={imports}
+          meta={importsMeta}
+          statusFilter={importStatusFilter}
+          onStatusFilterChange={(status) => {
+            setImportStatusFilter(status);
+            loadImports(1, status);
+          }}
+          onPageChange={(page) => loadImports(page)}
+          onRefresh={() => loadImports(importsMeta.page)}
+          onOpenImport={handleOpenImport}
+          loadingImportId={loadingImportId}
+          isLoading={isLoadingImports}
+        />
+      )}
+
+      {/* ORIGINAL PDF MODAL */}
+      {pdfModalLesson && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-xl max-w-4xl w-full p-5 space-y-4 my-6" id="bs-original-pdf-modal">
+            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+              <div>
+                <h3 className="font-serif font-bold text-base text-[#18181B]">
+                  Original Archived Manual PDF
+                </h3>
+                <p className="text-xs text-[#52525B]">
+                  Lesson {pdfModalLesson.lessonNumber}: {pdfModalLesson.title || pdfModalLesson.topic}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPdfModalLesson(null);
+                  setPdfModalInfo(null);
+                  setOriginalPdfError(null);
+                }}
+                aria-label="Close original PDF modal"
+                className="p-1.5 rounded-lg text-[#52525B] hover:text-[#18181B] hover:bg-[#FAF8F5] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isLoadingOriginalPdf ? (
+              <div className="py-16 flex flex-col items-center justify-center gap-2 text-xs text-[#52525B]">
+                <Loader2 className="w-6 h-6 animate-spin text-[#5B0617]" />
+                <span>Retrieving original PDF metadata...</span>
+              </div>
+            ) : originalPdfError ? (
+              <div className="p-6 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Original PDF Unavailable</p>
+                  <p className="mt-0.5">{originalPdfError}</p>
                 </div>
-              );
-            })}
+              </div>
+            ) : (
+              <StudyDocumentViewer
+                originalPdf={pdfModalInfo}
+                documentUrl={pdfModalInfo?.url}
+                title={pdfModalLesson.title || pdfModalLesson.topic || 'Study Manual'}
+                lessonNumber={pdfModalLesson.lessonNumber}
+              />
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* RESCHEDULE LESSON MODAL */}
       {reschedulingStudy && (
@@ -900,7 +1579,7 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                 Reschedule Lesson {reschedulingStudy.lessonNumber}
               </h3>
               <p className="text-xs text-[#52525B] mt-0.5">
-                "{reschedulingStudy.title || reschedulingStudy.topic}"
+                &ldquo;{reschedulingStudy.title || reschedulingStudy.topic}&rdquo;
               </p>
             </div>
 
@@ -960,17 +1639,20 @@ export const AdminBibleStudyDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* EDIT BIBLE STUDY MODAL */}
+      {/* EDIT BIBLE STUDY LESSON MODAL */}
       {editingStudy && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-xl max-w-2xl w-full p-6 space-y-5 my-8 max-h-[90vh] overflow-y-auto" id="bs-edit-study-modal">
+          <div
+            className="bg-white rounded-2xl border border-[#E4E4E7] shadow-xl max-w-3xl w-full p-6 space-y-5 my-8 max-h-[90vh] overflow-y-auto"
+            id="bs-edit-study-modal"
+          >
             <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
               <div>
                 <h3 className="font-serif font-bold text-lg text-[#18181B]">
                   Edit Bible Study Lesson
                 </h3>
                 <p className="text-xs text-[#52525B]">
-                  Update lesson outline fields and save directly to the Bible Study library.
+                  Update lesson outline fields, nested study guide, and Tuesday schedule.
                 </p>
               </div>
               <button
@@ -984,8 +1666,18 @@ export const AdminBibleStudyDashboard: React.FC = () => {
             </div>
 
             <form onSubmit={handleEditStudySubmit} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
                 <div className="sm:col-span-2">
+                  <label className="block font-bold text-[#18181B] mb-1">Study Heading</label>
+                  <input
+                    type="text"
+                    value={editForm.studyHeading}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, studyHeading: e.target.value }))}
+                    placeholder="e.g. Study 1"
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                  />
+                </div>
+                <div className="sm:col-span-3">
                   <label className="block font-bold text-[#18181B] mb-1">Lesson Topic / Title *</label>
                   <input
                     type="text"
@@ -995,13 +1687,15 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                     className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617] font-medium"
                   />
                 </div>
-                <div>
-                  <label className="block font-bold text-[#18181B] mb-1">Lesson Number</label>
+                <div className="sm:col-span-1">
+                  <label className="block font-bold text-[#18181B] mb-1">Lesson #</label>
                   <input
                     type="number"
                     min={1}
                     value={editForm.lessonNumber}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, lessonNumber: Number(e.target.value) || 1 }))}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, lessonNumber: Number(e.target.value) || 1 }))
+                    }
                     className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617] font-medium"
                   />
                 </div>
@@ -1009,7 +1703,7 @@ export const AdminBibleStudyDashboard: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-[#18181B] mb-1">Series / Theme</label>
+                  <label className="block font-bold text-[#18181B] mb-1">Theme</label>
                   <input
                     type="text"
                     value={editForm.theme}
@@ -1018,13 +1712,12 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-[#18181B] mb-1">Key Scripture Reference *</label>
+                  <label className="block font-bold text-[#18181B] mb-1">Text Reference *</label>
                   <input
                     type="text"
                     required
                     value={editForm.textRef}
                     onChange={(e) => setEditForm((prev) => ({ ...prev, textRef: e.target.value }))}
-                    placeholder="e.g. Genesis 2:18-24"
                     className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
                   />
                 </div>
@@ -1036,8 +1729,9 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                   <input
                     type="text"
                     value={editForm.memoryVerseRef}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, memoryVerseRef: e.target.value }))}
-                    placeholder="e.g. Amos 3:3"
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, memoryVerseRef: e.target.value }))
+                    }
                     className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
                   />
                 </div>
@@ -1046,7 +1740,9 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                   <input
                     type="date"
                     value={editForm.scheduledDate}
-                    onChange={(e) => setEditForm((prev) => ({ ...prev, scheduledDate: e.target.value }))}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, scheduledDate: e.target.value }))
+                    }
                     className={`w-full px-3 py-2 rounded-xl border ${
                       !editForm.scheduledDate || isDateTuesday(editForm.scheduledDate)
                         ? 'border-[#E4E4E7]'
@@ -1061,19 +1757,44 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                 <input
                   type="text"
                   value={editForm.memoryVerseText}
-                  onChange={(e) => setEditForm((prev) => ({ ...prev, memoryVerseText: e.target.value }))}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, memoryVerseText: e.target.value }))
+                  }
                   className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#18181B] mb-1">Lesson Aim</label>
-                <input
-                  type="text"
-                  value={editForm.aim}
-                  onChange={(e) => setEditForm((prev) => ({ ...prev, aim: e.target.value }))}
+                <label className="block font-bold text-[#18181B] mb-1">
+                  Printed Scripture Text Content (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={editForm.textContent}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, textContent: e.target.value }))}
                   className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Primary Aim</label>
+                  <input
+                    type="text"
+                    value={editForm.aim}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, aim: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Aims (one per line)</label>
+                  <textarea
+                    rows={2}
+                    value={editForm.aimsText}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, aimsText: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                  />
+                </div>
               </div>
 
               <div>
@@ -1081,39 +1802,77 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                 <textarea
                   rows={3}
                   value={editForm.introduction}
-                  onChange={(e) => setEditForm((prev) => ({ ...prev, introduction: e.target.value }))}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, introduction: e.target.value }))
+                  }
                   className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
                 />
               </div>
 
+              <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] space-y-2">
+                <label className="block font-bold text-[#18181B]">
+                  Nested Study Guide (Hierarchical)
+                </label>
+                <NestedStudyGuideEditor
+                  items={editNestedGuide}
+                  onChange={setEditNestedGuide}
+                  idPrefix="edit-lesson-guide"
+                />
+              </div>
+
               <div>
-                <label className="block font-bold text-[#18181B] mb-1">Discussion Questions (one per line)</label>
+                <label className="block font-bold text-[#18181B] mb-1">
+                  Discussion Questions (one per line)
+                </label>
                 <textarea
                   rows={3}
                   value={editForm.questionsText}
-                  onChange={(e) => setEditForm((prev) => ({ ...prev, questionsText: e.target.value }))}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, questionsText: e.target.value }))
+                  }
                   className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#18181B] mb-1">Conclusion</label>
+                <label className="block font-bold text-[#18181B] mb-1">
+                  Food for Thought (Optional)
+                </label>
                 <textarea
                   rows={2}
-                  value={editForm.conclusion}
-                  onChange={(e) => setEditForm((prev) => ({ ...prev, conclusion: e.target.value }))}
+                  value={editForm.foodForThought}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, foodForThought: e.target.value }))
+                  }
                   className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
                 />
               </div>
 
-              <div>
-                <label className="block font-bold text-[#18181B] mb-1">Prayer Points (one per line)</label>
-                <textarea
-                  rows={2}
-                  value={editForm.prayerPointsText}
-                  onChange={(e) => setEditForm((prev) => ({ ...prev, prayerPointsText: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Conclusion</label>
+                  <textarea
+                    rows={2}
+                    value={editForm.conclusion}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, conclusion: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">
+                    Prayer Points (one per line)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={editForm.prayerPointsText}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, prayerPointsText: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617]"
+                  />
+                </div>
               </div>
 
               {editError && (
@@ -1166,15 +1925,26 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            
+
             <form onSubmit={handleCreateManualSeries} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-bold text-[#18181B] mb-1">Series Theme *</label>
+                  <label className="block font-bold text-[#18181B] mb-1">Series Title *</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. Walking in Divine Alignment"
+                    value={manualSeriesTitle}
+                    onChange={(e) => setManualSeriesTitle(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617] text-xs font-medium"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Series Theme</label>
+                  <input
+                    type="text"
+                    placeholder="Optional umbrella theme"
                     value={manualTheme}
                     onChange={(e) => setManualTheme(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] focus:outline-none focus:border-[#5B0617] text-xs font-medium"
@@ -1197,6 +1967,24 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                   {!isDateTuesday(manualStartDate) && (
                     <p className="text-[11px] text-amber-700 mt-1">Start date must fall on a Tuesday.</p>
                   )}
+                </div>
+
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">
+                    Academic Session (Optional)
+                  </label>
+                  <select
+                    value={manualSessionId}
+                    onChange={(e) => setManualSessionId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7] bg-white text-xs font-medium"
+                  >
+                    <option value="">Default / Unassigned</option>
+                    {academicSessions.map((sess) => (
+                      <option key={sess.id} value={sess.id}>
+                        {sess.name || sess.id} {sess.isActive ? '(Active)' : ''}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -1237,7 +2025,9 @@ export const AdminBibleStudyDashboard: React.FC = () => {
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-[11px] font-semibold text-[#52525B] mb-0.5">Topic Title *</label>
+                          <label className="block text-[11px] font-semibold text-[#52525B] mb-0.5">
+                            Topic Title *
+                          </label>
                           <input
                             type="text"
                             required
@@ -1249,7 +2039,9 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-semibold text-[#52525B] mb-0.5">Scripture Reference *</label>
+                          <label className="block text-[11px] font-semibold text-[#52525B] mb-0.5">
+                            Scripture Reference *
+                          </label>
                           <input
                             type="text"
                             required
@@ -1262,10 +2054,12 @@ export const AdminBibleStudyDashboard: React.FC = () => {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-[#52525B] mb-0.5">Lesson Aim</label>
+                        <label className="block text-[11px] font-semibold text-[#52525B] mb-0.5">
+                          Lesson Aim
+                        </label>
                         <input
                           type="text"
-                          placeholder="e.g. To understand faith demonstrated by works"
+                          placeholder="To understand faith demonstrated by works"
                           value={lesson.aim || ''}
                           onChange={(e) => handleManualLessonChange(idx, 'aim', e.target.value)}
                           className="w-full px-2.5 py-1.5 bg-white rounded-lg border border-[#E4E4E7] text-xs"
@@ -1303,6 +2097,226 @@ export const AdminBibleStudyDashboard: React.FC = () => {
         </div>
       )}
 
+      {/* CREATE MANUAL STANDALONE LESSON MODAL */}
+      {showNewLessonModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-xl max-w-2xl w-full p-6 space-y-5 my-8 max-h-[90vh] overflow-y-auto" id="bs-create-lesson-modal">
+            <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+              <div>
+                <h3 className="font-serif font-bold text-lg text-[#18181B]">
+                  Create Standalone Bible Study Lesson
+                </h3>
+                <p className="text-xs text-[#52525B]">
+                  Creates a single Tuesday lesson in draft status ready for review and publication.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNewLessonModal(false)}
+                aria-label="Close create lesson modal"
+                className="p-1.5 rounded-lg text-[#52525B] hover:text-[#18181B] hover:bg-[#FAF8F5] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateManualLesson} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-[#18181B] mb-1">Study Heading</label>
+                  <input
+                    type="text"
+                    value={newLessonForm.studyHeading}
+                    onChange={(e) => setNewLessonForm((p) => ({ ...p, studyHeading: e.target.value }))}
+                    placeholder="e.g. Study 1"
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block font-bold text-[#18181B] mb-1">Topic / Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newLessonForm.topic}
+                    onChange={(e) => setNewLessonForm((p) => ({ ...p, topic: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                  />
+                </div>
+                <div className="sm:col-span-1">
+                  <label className="block font-bold text-[#18181B] mb-1">Lesson #</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={newLessonForm.lessonNumber}
+                    onChange={(e) =>
+                      setNewLessonForm((p) => ({ ...p, lessonNumber: Number(e.target.value) || 1 }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Theme *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newLessonForm.theme}
+                    onChange={(e) => setNewLessonForm((p) => ({ ...p, theme: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Text Reference *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newLessonForm.textRef}
+                    onChange={(e) => setNewLessonForm((p) => ({ ...p, textRef: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Study Date (Tuesday) *</label>
+                  <input
+                    type="date"
+                    required
+                    value={newLessonForm.studyDate}
+                    onChange={(e) => setNewLessonForm((p) => ({ ...p, studyDate: e.target.value }))}
+                    className={`w-full px-3 py-2 rounded-xl border ${
+                      isDateTuesday(newLessonForm.studyDate) ? 'border-[#E4E4E7]' : 'border-amber-400 bg-amber-50'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Memory Verse Ref *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newLessonForm.memoryVerseRef}
+                    onChange={(e) =>
+                      setNewLessonForm((p) => ({ ...p, memoryVerseRef: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Memory Verse Text *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newLessonForm.memoryVerseText}
+                    onChange={(e) =>
+                      setNewLessonForm((p) => ({ ...p, memoryVerseText: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18181B] mb-1">Aim *</label>
+                <input
+                  type="text"
+                  required
+                  value={newLessonForm.aim}
+                  onChange={(e) => setNewLessonForm((p) => ({ ...p, aim: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18181B] mb-1">Introduction *</label>
+                <textarea
+                  rows={2}
+                  required
+                  value={newLessonForm.introduction}
+                  onChange={(e) => setNewLessonForm((p) => ({ ...p, introduction: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E4E4E7] space-y-2">
+                <label className="block font-bold text-[#18181B]">Nested Study Guide</label>
+                <NestedStudyGuideEditor
+                  items={newLessonNestedGuide}
+                  onChange={setNewLessonNestedGuide}
+                  idPrefix="new-lesson-guide"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#18181B] mb-1">
+                  Discussion Questions (one per line)
+                </label>
+                <textarea
+                  rows={2}
+                  value={newLessonForm.discussionQuestionsText}
+                  onChange={(e) =>
+                    setNewLessonForm((p) => ({ ...p, discussionQuestionsText: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">Conclusion *</label>
+                  <textarea
+                    rows={2}
+                    required
+                    value={newLessonForm.conclusion}
+                    onChange={(e) => setNewLessonForm((p) => ({ ...p, conclusion: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#18181B] mb-1">
+                    Prayer Points (one per line)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={newLessonForm.prayerPointsText}
+                    onChange={(e) =>
+                      setNewLessonForm((p) => ({ ...p, prayerPointsText: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E4E7]"
+                  />
+                </div>
+              </div>
+
+              {newLessonError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+                  {newLessonError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E4E4E7]">
+                <button
+                  type="button"
+                  onClick={() => setShowNewLessonModal(false)}
+                  className="px-4 py-2 rounded-xl border border-[#E4E4E7] bg-white font-bold text-[#18181B] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreatingLesson || !isDateTuesday(newLessonForm.studyDate)}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white font-bold cursor-pointer disabled:opacity-50"
+                  id="bs-submit-create-lesson-btn"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{isCreatingLesson ? 'Creating...' : 'Create Draft Lesson'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

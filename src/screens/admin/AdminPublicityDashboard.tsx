@@ -17,14 +17,17 @@ import {
   AlertCircle,
   Loader2,
   Inbox,
-  Lock
+  Lock,
+  Power
 } from 'lucide-react';
 import { AdminContextType } from './AdminLayout';
 import { announcementsService, isMemberTargetedAnnouncement } from '../../services/announcements/announcements.service';
 import { eventsService } from '../../services/events/events.service';
 import { bibleStudyService } from '../../services/bibleStudy/bibleStudy.service';
+import { useHolyEucharistStatus } from '../../services/holyEucharist/holyEucharist.service';
 import { Announcement, EventItem, BibleStudyItem } from '../../types';
 import { formatAnnouncementDate as formatAnnouncementTimestamp } from '../../utils/announcementDate';
+import { ROUTES } from '../../config/routes.config';
 
 export const AdminPublicityDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -37,6 +40,8 @@ export const AdminPublicityDashboard: React.FC = () => {
   const canViewMedia = hasPermission('media.view');
   const canViewWebsite = hasPermission('website.view');
   const canViewBibleStudy = hasPermission('bibleStudy.view');
+  const canViewHolyEucharist = hasPermission('holyEucharist.view');
+  const eucharistStatus = useHolyEucharistStatus();
 
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -371,6 +376,44 @@ export const AdminPublicityDashboard: React.FC = () => {
               </div>
               <p className="text-xs sm:text-sm text-[#52525B] mt-0.5">
                 Edit hero headlines, narratives, core values pillars, and meeting locations on the public website.
+              </p>
+            </div>
+            <ChevronRight className="w-5 h-5 text-[#E4E4E7] group-hover:text-[#5B0617] group-hover:translate-x-1 transition-all shrink-0" />
+          </div>
+        )}
+
+        {/* Holy Eucharist Liturgy (48h Conditional Reader) */}
+        {canViewHolyEucharist && (
+          <div
+            onClick={() => navigate(ROUTES.ADMIN_HOLY_EUCHARIST)}
+            className="group bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 flex items-center gap-4 sm:gap-6 hover:border-[#5B0617] hover:shadow-md transition-all duration-200 cursor-pointer"
+            id="publicity-module-holy-eucharist"
+          >
+            <div className="w-12 h-12 rounded-full bg-[#FFDADA] flex items-center justify-center shrink-0 text-[#5B0617] group-hover:scale-105 transition-transform">
+              <Power className="w-6 h-6" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-base sm:text-lg font-bold text-[#18181B] group-hover:text-[#5B0617] transition-colors">
+                  Holy Eucharist Liturgy
+                </h3>
+                <span
+                  id="publicity-eucharist-status-label"
+                  className={`px-2 py-0.5 text-[10px] font-bold rounded border tabular-nums ${
+                    eucharistStatus.status === 'Active'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : eucharistStatus.status === 'Expired'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-[#FAF8F5] text-[#52525B] border-[#E4E4E7]'
+                  }`}
+                >
+                  {eucharistStatus.status === 'Active'
+                    ? `Active · ${eucharistStatus.formattedRemaining} left`
+                    : eucharistStatus.status}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#52525B] mt-0.5">
+                Enable the Church of Nigeria English Holy Eucharist reader for 48 hours, preview the liturgy, and manage service sections.
               </p>
             </div>
             <ChevronRight className="w-5 h-5 text-[#E4E4E7] group-hover:text-[#5B0617] group-hover:translate-x-1 transition-all shrink-0" />

@@ -73,6 +73,8 @@ export const ALL_PERMISSION_KEYS: PermissionKey[] = [
   'website.editCopy',
   'website.manageSections',
   'website.publish',
+  'holyEucharist.view',
+  'holyEucharist.manage',
   'analytics.view'
 ];
 
@@ -170,6 +172,8 @@ export const OFFICES_REGISTRY: OfficeDefinition[] = [
       'website.editCopy',
       'website.manageSections',
       'website.publish',
+      'holyEucharist.view',
+      'holyEucharist.manage',
     ]
   },
   {

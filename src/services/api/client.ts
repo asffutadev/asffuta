@@ -7,6 +7,10 @@ import { API_CONFIG } from '../../config/api.config';
 import { APP_CONFIG } from '../../config/app.config';
 import { ApiResponse, ApiError } from './types';
 
+export interface ApiRequestOptions {
+  timeoutMs?: number;
+}
+
 export class ApiClient {
   private baseUrl: string;
 
@@ -14,9 +18,14 @@ export class ApiClient {
     this.baseUrl = API_CONFIG.baseUrl;
   }
 
-  private async fetchWithTimeout(input: RequestInfo | URL, init: RequestInit): Promise<Response> {
+  private async fetchWithTimeout(
+    input: RequestInfo | URL,
+    init: RequestInit,
+    timeoutMs: number = API_CONFIG.timeoutMs
+  ): Promise<Response> {
+    const effectiveTimeout = typeof timeoutMs === 'number' && timeoutMs > 0 ? timeoutMs : API_CONFIG.timeoutMs;
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), API_CONFIG.timeoutMs);
+    const timeoutId = window.setTimeout(() => controller.abort(), effectiveTimeout);
     try {
       return await fetch(input, { ...init, signal: controller.signal });
     } catch (err) {
@@ -24,7 +33,7 @@ export class ApiClient {
         throw {
           statusCode: 504,
           code: 'REQUEST_TIMEOUT',
-          message: `Request timed out after ${API_CONFIG.timeoutMs / 1000} seconds`,
+          message: `Request timed out after ${Math.round(effectiveTimeout / 1000)} seconds`,
         } as ApiError;
       }
       throw err;
@@ -115,13 +124,13 @@ export class ApiClient {
     return `${this.baseUrl}${formatted}`;
   }
 
-  async get<T>(path: string): Promise<ApiResponse<T>> {
+  async get<T>(path: string, options?: ApiRequestOptions): Promise<ApiResponse<T>> {
     try {
       const response = await this.fetchWithTimeout(this.normalizeUrl(path), {
         method: 'GET',
         headers: this.getHeaders(),
         credentials: 'include',
-      });
+      }, options?.timeoutMs);
       return await this.processResponse<T>(response);
     } catch (err: any) {
       if (err.statusCode && err.code) {
@@ -135,13 +144,13 @@ export class ApiClient {
     }
   }
 
-  async getBlob(path: string): Promise<Blob> {
+  async getBlob(path: string, options?: ApiRequestOptions): Promise<Blob> {
     try {
       const response = await this.fetchWithTimeout(this.normalizeUrl(path), {
         method: 'GET',
         headers: this.getHeaders(),
         credentials: 'include',
-      });
+      }, options?.timeoutMs);
       if (!response.ok) {
         await this.handleErrorResponse(response);
       }
@@ -158,7 +167,7 @@ export class ApiClient {
     }
   }
 
-  async post<T>(path: string, body?: any): Promise<ApiResponse<T>> {
+  async post<T>(path: string, body?: any, options?: ApiRequestOptions): Promise<ApiResponse<T>> {
     try {
       const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
       const headers: Record<string, string> = { ...(this.getHeaders() as Record<string, string>) };
@@ -170,7 +179,7 @@ export class ApiClient {
         headers,
         credentials: 'include',
         body: isFormData ? body : (body !== undefined ? JSON.stringify(body) : undefined),
-      });
+      }, options?.timeoutMs);
       return await this.processResponse<T>(response);
     } catch (err: any) {
       if (err.statusCode && err.code) {
@@ -184,7 +193,7 @@ export class ApiClient {
     }
   }
 
-  async put<T>(path: string, body: any): Promise<ApiResponse<T>> {
+  async put<T>(path: string, body: any, options?: ApiRequestOptions): Promise<ApiResponse<T>> {
     try {
       const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
       const headers: Record<string, string> = { ...(this.getHeaders() as Record<string, string>) };
@@ -196,7 +205,7 @@ export class ApiClient {
         headers,
         credentials: 'include',
         body: isFormData ? body : (body !== undefined ? JSON.stringify(body) : undefined),
-      });
+      }, options?.timeoutMs);
       return await this.processResponse<T>(response);
     } catch (err: any) {
       if (err.statusCode && err.code) {
@@ -210,7 +219,7 @@ export class ApiClient {
     }
   }
 
-  async patch<T>(path: string, body?: any): Promise<ApiResponse<T>> {
+  async patch<T>(path: string, body?: any, options?: ApiRequestOptions): Promise<ApiResponse<T>> {
     try {
       const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
       const headers: Record<string, string> = { ...(this.getHeaders() as Record<string, string>) };
@@ -222,7 +231,7 @@ export class ApiClient {
         headers,
         credentials: 'include',
         body: isFormData ? body : (body !== undefined ? JSON.stringify(body) : undefined),
-      });
+      }, options?.timeoutMs);
       return await this.processResponse<T>(response);
     } catch (err: any) {
       if (err.statusCode && err.code) {
@@ -236,7 +245,7 @@ export class ApiClient {
     }
   }
 
-  async delete<T>(path: string, body?: unknown): Promise<ApiResponse<T>> {
+  async delete<T>(path: string, body?: unknown, options?: ApiRequestOptions): Promise<ApiResponse<T>> {
     try {
       const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
       const headers: Record<string, string> = { ...(this.getHeaders() as Record<string, string>) };
@@ -251,7 +260,7 @@ export class ApiClient {
       if (body !== undefined) {
         init.body = isFormData ? (body as FormData) : JSON.stringify(body);
       }
-      const response = await this.fetchWithTimeout(this.normalizeUrl(path), init);
+      const response = await this.fetchWithTimeout(this.normalizeUrl(path), init, options?.timeoutMs);
       return await this.processResponse<T>(response);
     } catch (err: any) {
       if (err.statusCode && err.code) {

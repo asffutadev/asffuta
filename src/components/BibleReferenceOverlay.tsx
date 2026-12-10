@@ -6,31 +6,53 @@
 import React, { useState, useEffect } from 'react';
 import { X, BookOpen, Globe2, AlertCircle, Loader2 } from 'lucide-react';
 import { bibleService } from '../services/bible/bible.service';
-import { BibleVersion, BibleReference } from '../types';
+import { BibleVersion, BibleReference, ScriptureReference } from '../types';
 import { parseBibleReference } from '../config/bible.config';
+
+export type OverlayReferenceInput =
+  | BibleReference
+  | ScriptureReference
+  | {
+      bookId?: string | null;
+      bookName?: string | null;
+      book?: string;
+      chapter?: number;
+      verseStart?: number;
+      verseEnd?: number | null;
+      translationId?: string | null;
+      translationLabel?: string | null;
+      raw?: string;
+    };
 
 interface BibleReferenceOverlayProps {
   reference: string;
-  referenceObj?: BibleReference | {
-    bookId?: string;
-    book?: string;
-    chapter?: number;
-    verseStart?: number;
-    verseEnd?: number;
-    translationId?: string;
-    raw?: string;
-  };
+  referenceObj?: OverlayReferenceInput;
   isOpen: boolean;
   onClose: () => void;
   initialVersionId?: string;
 }
 
-export default function BibleReferenceOverlay({ 
-  reference, 
+function matchTranslationFromCatalog(
+  labelOrId: string | null | undefined,
+  catalog: BibleVersion[]
+): BibleVersion | undefined {
+  if (!labelOrId || !catalog.length) return undefined;
+  const target = labelOrId.trim().toLowerCase();
+  if (!target) return undefined;
+  return catalog.find(
+    (t) =>
+      t.id.toLowerCase() === target ||
+      t.shortName.toLowerCase() === target ||
+      t.name.toLowerCase() === target
+  );
+}
+
+export default function BibleReferenceOverlay({
+  reference,
   referenceObj,
-  isOpen, 
+  isOpen,
   onClose,
-  initialVersionId = 'KJV'
+  initialVersionId = 'KJV',
 }: BibleReferenceOverlayProps) {
   const [activeVersionId, setActiveVersionId] = useState(initialVersionId);
   const [passageVerses, setPassageVerses] = useState<any[]>([]);
@@ -38,7 +60,7 @@ export default function BibleReferenceOverlay({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [translations, setTranslations] = useState<BibleVersion[]>([]);
 
-  // Load available translations dynamically
+  // Load available translations dynamically from GET /api/bible/translations
   useEffect(() => {
     let isMounted = true;
     async function loadTranslations() {
@@ -46,9 +68,15 @@ export default function BibleReferenceOverlay({
         const list = await bibleService.getTranslations();
         if (isMounted && list && list.length > 0) {
           setTranslations(list);
-          if (!list.some(t => t.id.toLowerCase() === activeVersionId.toLowerCase())) {
-            const defaultVer = list.find(t => t.isDefault) || list[0];
-            setActiveVersionId(defaultVer.id);
+          const requestedLabel =
+            (referenceObj && 'translationLabel' in referenceObj ? referenceObj.translationLabel : null) ||
+            (referenceObj && 'translationId' in referenceObj ? referenceObj.translationId : null);
+          const matched = matchTranslationFromCatalog(requestedLabel, list);
+          if (matched) {
+            setActiveVersionId(matched.shortName || matched.id);
+          } else if (!matchTranslationFromCatalog(activeVersionId, list)) {
+            const defaultVer = list.find((t) => t.isDefault) || list[0];
+            setActiveVersionId(defaultVer.shortName || defaultVer.id);
           }
         }
       } catch (err) {
@@ -56,8 +84,24 @@ export default function BibleReferenceOverlay({
       }
     }
     loadTranslations();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, []);
+
+  // Re-sync translation when referenceObj carries a specific translationLabel matching the catalog
+  useEffect(() => {
+    if (!isOpen || translations.length === 0) return;
+    const requestedLabel =
+      (referenceObj && 'translationLabel' in referenceObj ? referenceObj.translationLabel : null) ||
+      (referenceObj && 'translationId' in referenceObj ? referenceObj.translationId : null);
+    if (requestedLabel) {
+      const matched = matchTranslationFromCatalog(requestedLabel, translations);
+      if (matched) {
+        setActiveVersionId(matched.shortName || matched.id);
+      }
+    }
+  }, [isOpen, referenceObj, translations]);
 
   // Fetch passage whenever reference, referenceObj, or activeVersionId changes
   useEffect(() => {
@@ -69,15 +113,29 @@ export default function BibleReferenceOverlay({
 
     async function loadPassage() {
       try {
-        // Priority 1: Use backend-resolved referenceObj directly without re-parsing
-        if (referenceObj && referenceObj.chapter) {
-          const bookId = referenceObj.bookId || referenceObj.book || '';
+        // Guard against unrecognised or low-confidence object references
+        if (referenceObj && 'recognized' in referenceObj && referenceObj.recognized === false) {
+          if (isMounted) {
+            setPassageVerses([]);
+            setErrorMessage('This scripture reference is unrecognised and cannot be resolved automatically.');
+          }
+          return;
+        }
+
+        // Priority 1: Use backend-resolved referenceObj directly when bookId & chapter are valid
+        const objBookId =
+          referenceObj?.bookId ||
+          ('book' in (referenceObj || {}) ? (referenceObj as BibleReference).book : '') ||
+          '';
+        const objChapter = referenceObj?.chapter ? Number(referenceObj.chapter) : 0;
+
+        if (referenceObj && objBookId && objChapter > 0) {
           const result = await bibleService.lookupScripture({
-            bookId,
-            chapter: referenceObj.chapter,
+            bookId: objBookId,
+            chapter: objChapter,
             verseStart: referenceObj.verseStart,
-            verseEnd: referenceObj.verseEnd,
-            translationId: activeVersionId
+            verseEnd: referenceObj.verseEnd ?? undefined,
+            translationId: activeVersionId,
           });
           if (!isMounted) return;
           if (result && Array.isArray(result.verses)) {
@@ -86,7 +144,7 @@ export default function BibleReferenceOverlay({
           }
         }
 
-        // Priority 2: If reference is string, parse and resolve
+        // Priority 2: Parse string reference and lookup
         if (reference) {
           const parsed = parseBibleReference(reference);
           if (parsed && parsed.bookId && parsed.chapter) {
@@ -95,7 +153,7 @@ export default function BibleReferenceOverlay({
               chapter: parsed.chapter,
               verseStart: parsed.verseStart,
               verseEnd: parsed.verseEnd,
-              translationId: activeVersionId
+              translationId: activeVersionId,
             });
             if (!isMounted) return;
             if (result && Array.isArray(result.verses)) {
@@ -104,7 +162,6 @@ export default function BibleReferenceOverlay({
             }
           }
 
-          // Fallback to resolveReference
           const resolved = await bibleService.resolveReference(reference, activeVersionId);
           if (!isMounted) return;
           if (resolved && Array.isArray(resolved.verses)) {
@@ -127,7 +184,9 @@ export default function BibleReferenceOverlay({
     }
 
     loadPassage();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, [reference, referenceObj, isOpen, activeVersionId]);
 
   if (!isOpen) return null;
@@ -135,26 +194,26 @@ export default function BibleReferenceOverlay({
   const displayRef = referenceObj?.raw || reference || 'Scripture Passage';
 
   return (
-    <div 
-      className="bible-reference-overlay-backdrop" 
+    <div
+      className="bible-reference-overlay-backdrop"
       onClick={onClose}
       id="bible-overlay-backdrop-element"
     >
-      <div 
-        className="bible-reference-overlay" 
+      <div
+        className="bible-reference-overlay"
         onClick={(e) => e.stopPropagation()}
         id="bible-overlay-panel"
       >
         {/* Header bar */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--color-border)] bg-[var(--color-background)]">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <BookOpen className="w-5 h-5 text-[var(--color-primary)] shrink-0" />
             <h3 className="font-serif font-bold text-[var(--color-primary)] text-base truncate">
               {displayRef}
             </h3>
           </div>
-          
-          <button 
+
+          <button
             onClick={onClose}
             className="min-w-[44px] min-h-[44px] -mr-2 rounded-full hover:bg-[var(--color-border)] transition-all text-[var(--color-text-secondary)] flex items-center justify-center cursor-pointer active:scale-95"
             aria-label="Close passage overlay"
@@ -181,7 +240,9 @@ export default function BibleReferenceOverlay({
             <div className="flex flex-col items-center justify-center text-center py-10 space-y-2">
               <AlertCircle className="w-8 h-8 text-[var(--color-text-light)]" />
               <p className="text-sm font-semibold text-[var(--color-text-primary)]">Passage Not Found</p>
-              <p className="text-xs text-[var(--color-text-secondary)]">The reference "{displayRef}" could not be loaded from the Bible catalog.</p>
+              <p className="text-xs text-[var(--color-text-secondary)]">
+                The reference &ldquo;{displayRef}&rdquo; could not be loaded from the Bible catalog.
+              </p>
             </div>
           ) : (
             <div className="bible-reader leading-relaxed" id="bible-overlay-verse-list">
@@ -202,9 +263,14 @@ export default function BibleReferenceOverlay({
             <span>Translation</span>
           </div>
 
-          <div className="flex bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-0.5 overflow-x-auto" id="bible-overlay-version-pills">
+          <div
+            className="flex bg-[var(--color-surface)] border border-[var(--color-border)] rounded-lg p-0.5 overflow-x-auto"
+            id="bible-overlay-version-pills"
+          >
             {translations.map((v) => {
-              const isSelected = activeVersionId.toLowerCase() === v.id.toLowerCase() || activeVersionId.toUpperCase() === v.shortName.toUpperCase();
+              const isSelected =
+                activeVersionId.toLowerCase() === v.id.toLowerCase() ||
+                activeVersionId.toUpperCase() === v.shortName.toUpperCase();
               return (
                 <button
                   key={v.id}

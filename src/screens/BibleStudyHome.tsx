@@ -59,6 +59,13 @@ export default function BibleStudyHome({
     // 1. Fetch current study (GET /api/bible-study/current)
     try {
       activeCurrent = await bibleStudyService.getCurrentStudy();
+      if (
+        activeCurrent &&
+        ((activeCurrent.publicationStatus && activeCurrent.publicationStatus !== 'published') ||
+          activeCurrent.isPublished === false)
+      ) {
+        activeCurrent = null;
+      }
       setCurrentStudy(activeCurrent);
     } catch (err: any) {
       console.warn('Failed to load current study:', err);
@@ -70,7 +77,10 @@ export default function BibleStudyHome({
 
     // 2. Fetch all published studies (GET /api/bible-study)
     try {
-      activeStudies = await bibleStudyService.getStudies();
+      const allStudies = await bibleStudyService.getStudies({ status: 'published' });
+      activeStudies = (allStudies || []).filter(
+        (s) => s.publicationStatus === 'published' || (!s.publicationStatus && s.isPublished !== false)
+      );
       setStudies(activeStudies);
     } catch (err: any) {
       console.warn('Failed to load published studies:', err);
@@ -95,6 +105,21 @@ export default function BibleStudyHome({
         }
       } catch (err) {
         console.warn('Failed to load series details for theme:', err);
+      }
+    }
+
+    if (!resolvedTheme && !resolvedTitle) {
+      try {
+        const seriesRes = await bibleStudyService.listSeries({ page: 1, limit: 5 });
+        const activeSeries =
+          seriesRes.series.find((sr) => String(sr.status).toLowerCase() === 'active') ||
+          seriesRes.series[0];
+        if (activeSeries) {
+          resolvedTheme = activeSeries.theme || null;
+          resolvedTitle = activeSeries.title || null;
+        }
+      } catch {
+        // Optional series listing fallback
       }
     }
 

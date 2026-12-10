@@ -37,13 +37,13 @@ describe('HymnHome live-mode resilience', () => {
         <HymnHome
           isOfflineSimulated={false}
           onToggleOffline={() => {}}
-          bookmarkedHymnIds={['sop-12']}
+          bookmarkedHymnIds={['sop-3']}
         />
       </MemoryRouter>
     );
 
     await waitFor(() => {
-      expect(screen.getAllByText('Arise, Shine!').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Come, Thou Long Expected Jesus').length).toBeGreaterThan(0);
     });
 
     expect(document.getElementById('hymn-error-state')).toBeNull();

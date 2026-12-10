@@ -10,8 +10,8 @@ export const HYMN_CONFIG = {
   name: 'Song of Praise (SOP)',
   shortName: 'SOP Hymn Book',
   publisher: "Anglican Students' Fellowship (ASF FUTA)",
-  totalPrebundled: 10,
-  prebundledHymnNumbers: [1, 2, 3, 12, 15, 20, 45, 103, 142, 201],
+  totalPrebundled: 5,
+  prebundledHymnNumbers: [1, 2, 3, 4, 5],
   storageKeys: {
     bookmarks: 'asf_bookmarked_hymns',
     recentSearches: 'asf_hymn_recent_searches',

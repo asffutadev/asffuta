@@ -32,6 +32,7 @@ import {
   BookMarked,
   Clock,
   Globe,
+  ScrollText,
   X
 } from 'lucide-react';
 
@@ -192,6 +193,14 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     path: '/admin/bible-study',
     icon: BookOpen,
     requiredPermission: 'bibleStudy.view',
+    category: 'core'
+  },
+  {
+    id: 'holy-eucharist',
+    label: 'Holy Eucharist',
+    path: '/admin/holy-eucharist',
+    icon: ScrollText,
+    requiredPermission: 'holyEucharist.view',
     category: 'core'
   },
   {

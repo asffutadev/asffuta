@@ -12,9 +12,11 @@ import {
   BookOpen, 
   Music, 
   Calendar, 
-  Megaphone 
+  Megaphone,
+  ScrollText
 } from 'lucide-react';
 import Logo from './Logo';
+import { useHolyEucharistStatus } from '../services/holyEucharist/holyEucharist.service';
 
 export interface HeaderNavItem {
   id: string;
@@ -61,6 +63,21 @@ export default function Header({
 }: HeaderProps) {
   const navigate = useNavigate();
   const location = useLocation();
+  const eucharistStatus = useHolyEucharistStatus();
+
+  const visibleNavItems: HeaderNavItem[] = eucharistStatus.isAvailable
+    ? [
+        ...NAV_ITEMS.slice(0, 4),
+        {
+          id: 'holy-eucharist',
+          label: 'Holy Eucharist',
+          path: '/holy-eucharist',
+          icon: ScrollText,
+          showOnMedium: false,
+        },
+        ...NAV_ITEMS.slice(4),
+      ]
+    : NAV_ITEMS;
 
   return (
     <header 
@@ -105,7 +122,7 @@ export default function Header({
         id="member-desktop-nav"
         aria-label="Member primary navigation"
       >
-        {NAV_ITEMS.map((item) => {
+        {visibleNavItems.map((item) => {
           const Icon = item.icon;
           const active = isRouteActive(location.pathname, item.path);
 

@@ -107,9 +107,10 @@ export default function HymnReader({
     let text = `SOP ${hymn.number}: ${hymn.title}\n`;
     if (hymn.author) text += `Words: ${hymn.author}\n\n`;
 
+    const pos = hymn.chorusPosition || 'after-stanza-1';
     hymn.stanzas.forEach((stanza, idx) => {
       text += `Stanza ${stanza.number}:\n${stanza.lines.join('\n')}\n\n`;
-      if (idx === 0 && hymn.chorus) {
+      if (hymn.chorus && (pos === 'after-each-stanza' || (pos === 'after-stanza-1' && idx === 0))) {
         text += `Chorus:\n${hymn.chorus.join('\n')}\n\n`;
       }
     });
@@ -250,7 +251,7 @@ export default function HymnReader({
               <HymnLyrics 
                 stanzas={hymn.stanzas} 
                 chorus={hymn.chorus} 
-                chorusPosition="after-stanza-1"
+                chorusPosition={hymn.chorusPosition || 'after-stanza-1'}
               />
             )}
 
