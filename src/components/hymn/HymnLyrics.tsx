@@ -21,7 +21,7 @@ export default function HymnLyrics({
 }: HymnLyricsProps) {
   if (!stanzas || stanzas.length === 0) {
     return (
-      <div className="text-center py-12 text-sm text-[var(--color-text-secondary)] italic">
+      <div className="text-center py-16 text-sm text-[var(--color-text-secondary)] italic font-serif">
         No lyrics recorded for this hymn.
       </div>
     );
@@ -32,13 +32,14 @@ export default function HymnLyrics({
     return (
       <div 
         key={`${keyPrefix}-chorus`}
-        className="hymn-chorus space-y-1.5 my-6 p-4 bg-[#FAF8F5] border-l-4 border-[var(--color-primary)] rounded-r-xl"
+        className="hymn-chorus my-8 p-6 bg-[var(--color-surface)] border border-[var(--color-border)] rounded-2xl shadow-2xs relative overflow-hidden"
         id="hymn-chorus-block"
       >
-        <span className="font-sans font-extrabold text-[11px] uppercase tracking-wider text-[var(--color-primary)] block not-italic mb-1.5">
+        <div className="absolute top-0 left-0 w-1.5 h-full bg-[var(--color-primary)]" />
+        <span className="font-sans font-bold text-[11px] uppercase tracking-widest text-[var(--color-primary)] block mb-3">
           Refrain / Chorus
         </span>
-        <div className="font-serif text-base sm:text-lg leading-relaxed text-[var(--color-text-primary)] space-y-1">
+        <div className="font-serif text-lg sm:text-xl leading-loose text-[var(--color-text-primary)] space-y-1.5 pl-2">
           {chorus.map((line, cIdx) => (
             <p key={cIdx} className="leading-relaxed">
               {line}
@@ -50,17 +51,20 @@ export default function HymnLyrics({
   };
 
   return (
-    <div className={`space-y-8 pt-2 ${className}`} id="hymn-lyrics-body">
+    <div className={`space-y-10 pt-4 ${className}`} id="hymn-lyrics-body">
       {chorusPosition === 'top' && renderChorus('top')}
 
       {stanzas.map((stanza, sIdx) => (
         <React.Fragment key={stanza.number || sIdx + 1}>
-          {/* Stanza Block */}
-          <div className="hymn-stanza flex items-start gap-3 sm:gap-4" id={`hymn-stanza-${stanza.number}`}>
-            <span className="hymn-stanza-number font-sans font-bold text-xs sm:text-sm text-[var(--color-primary)] bg-[var(--color-primary-tint)] px-2 py-0.5 rounded border border-[var(--color-primary)]/20 shrink-0 mt-1">
-              {stanza.number}.
-            </span>
-            <div className="space-y-1 font-serif text-base sm:text-lg leading-relaxed text-[var(--color-text-primary)] flex-1">
+          {/* Stanza Block with pristine editorial typography */}
+          <div className="hymn-stanza space-y-3" id={`hymn-stanza-${stanza.number}`}>
+            <div className="flex items-center gap-2">
+              <span className="font-sans font-bold text-xs uppercase tracking-wider text-[var(--color-primary)] bg-[var(--color-primary-tint)] px-2.5 py-0.5 rounded-md border border-[var(--color-primary)]/20">
+                VERSE {stanza.number}
+              </span>
+            </div>
+
+            <div className="font-serif text-lg sm:text-xl leading-loose text-[var(--color-text-primary)] pl-1 space-y-1">
               {stanza.lines.map((line, lIdx) => (
                 <p key={lIdx} className="leading-relaxed">
                   {line}

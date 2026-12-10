@@ -56,6 +56,8 @@ export type PermissionKey =
   | 'website.editCopy'
   | 'website.manageSections'
   | 'website.publish'
+  | 'holyEucharist.view'
+  | 'holyEucharist.manage'
   | 'analytics.view';
 
 export type EffectivePermissions = Record<PermissionKey, boolean>;

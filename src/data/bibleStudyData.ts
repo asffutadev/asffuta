@@ -91,7 +91,6 @@ export const mockBibleStudies: BibleStudyItem[] = [
       'Father, protect the Anglican Students\' Fellowship (ASF FUTA) from subtle worldly compromises.',
       'Grant us the grace to uphold uncompromising Christian integrity in our personal lives, courtships, and homes.'
     ],
-    prayerText: 'Heavenly Father, we thank You for the divine institution of marriage and Christian fellowship. Grant us the wisdom and strength to uphold Your holy truth in our generation. Help us to walk in divine agreement with Your Word, resisting cultural distortions, and reflecting the glory of Christ in our daily lives. In Jesus\' mighty name we pray. Amen.',
     author: 'ASF FUTA Bible Study Unit',
     teacher: 'Bro. Emmanuel & Sis. Ruth',
     documentUrl: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
@@ -159,7 +158,6 @@ export const mockBibleStudies: BibleStudyItem[] = [
       'Oh Lord, fill our fellowship with young men and women of high moral and spiritual integrity.',
       'Father, let our homes and future marriages be living altars of Your glory.'
     ],
-    prayerText: 'Lord God Almighty, teach us to love with Your divine, unconditional love. May our lives, courtships, and future homes honor You in all things. In Jesus\' name. Amen.',
     author: 'ASF FUTA Bible Study Unit',
     teacher: 'Pastor Kayode',
     documentUrl: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
@@ -219,7 +217,6 @@ export const mockBibleStudies: BibleStudyItem[] = [
       'Lord, grant us spiritual discernment and emotional maturity in all our interpersonal relationships.',
       'Father, let Your peace reign supreme in every family represented in ASF.'
     ],
-    prayerText: 'Father Lord, make us instruments of Your peace and wisdom. Help us to walk in honor and grace with one another. Amen.',
     author: 'ASF FUTA Bible Study Unit',
     teacher: 'Bro. David',
     documentUrl: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',

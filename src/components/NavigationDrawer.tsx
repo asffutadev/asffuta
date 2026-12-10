@@ -25,10 +25,12 @@ import {
   Wifi,
   ChevronRight,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  ScrollText
 } from 'lucide-react';
 import { UserProfile } from '../types';
 import { isAuthorizedAdminRole, resolveAdminPortalRoles } from '../types/adminTypes';
+import { useHolyEucharistStatus } from '../services/holyEucharist/holyEucharist.service';
 
 interface NavigationDrawerProps {
   isOpen: boolean;
@@ -81,6 +83,7 @@ export default function NavigationDrawer({
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
   const isMountedRef = useRef(true);
   const logoutInFlightRef = useRef(false);
+  const eucharistStatus = useHolyEucharistStatus();
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -231,6 +234,9 @@ const navSections: NavSection[] = [
       { label: 'Holy Bible', icon: Book, path: '/bible' },
       { label: 'Bible Study', icon: BookOpen, path: '/bible-study' },
       { label: 'Hymns', icon: Music, path: '/hymns' },
+      ...(eucharistStatus.isAvailable
+        ? [{ label: 'Holy Eucharist', icon: ScrollText, path: '/holy-eucharist' }]
+        : []),
       { label: 'Foundational School', icon: GraduationCap, path: '/fs' },
     ]
   },

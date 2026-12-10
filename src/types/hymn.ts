@@ -19,6 +19,7 @@ export interface HymnItem {
   meter?: string;
   stanzas: HymnStanza[];
   chorus?: string[];
+  chorusPosition?: 'after-stanza-1' | 'after-each-stanza' | 'top';
   isTodayService?: boolean;
   isPrebundledOffline?: boolean;
   audioUrl?: string;

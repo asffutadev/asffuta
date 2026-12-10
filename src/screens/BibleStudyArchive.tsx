@@ -5,16 +5,16 @@
 
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, 
-  Search, 
-  BookOpen, 
-  Calendar, 
-  ChevronRight, 
+import {
+  ArrowLeft,
+  Search,
+  BookOpen,
+  Calendar,
+  ChevronRight,
   Bookmark,
-  Archive
+  Archive,
 } from 'lucide-react';
-import { bibleStudyService } from '../services/bibleStudy/bibleStudy.service';
+import { bibleStudyService, formatStudyDate } from '../services/bibleStudy/bibleStudy.service';
 import { BibleStudyItem } from '../types';
 import { buildBibleStudyRoute } from '../config/bible.config';
 import EmptyState from '../components/EmptyState';
@@ -35,9 +35,12 @@ export default function BibleStudyArchive({ bookmarkedStudyIds }: BibleStudyArch
 
     async function loadArchive() {
       try {
-        const data = await bibleStudyService.getStudies();
+        const data = await bibleStudyService.getStudies({ status: 'published' });
         if (!isMounted) return;
-        setStudies(data);
+        const published = (data || []).filter(
+          (s) => s.publicationStatus === 'published' || (!s.publicationStatus && s.isPublished !== false)
+        );
+        setStudies(published);
       } catch (err) {
         console.error('Failed to load study archive:', err);
       } finally {
@@ -46,26 +49,32 @@ export default function BibleStudyArchive({ bookmarkedStudyIds }: BibleStudyArch
     }
 
     loadArchive();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  const filteredStudies = studies.filter(study => {
+  const filteredStudies = studies.filter((study) => {
     const term = searchTerm.toLowerCase().trim();
     if (!term) return true;
+    const title = (study.title || study.topic || '').toLowerCase();
+    const scripture = (study.textRef || study.keyScripture || '').toLowerCase();
+    const summary = (study.summary || study.introduction || '').toLowerCase();
+    const theme = (study.subTheme || study.theme || '').toLowerCase();
     return (
-      study.title.toLowerCase().includes(term) ||
-      study.keyScripture.toLowerCase().includes(term) ||
-      study.summary.toLowerCase().includes(term) ||
-      study.subTheme.toLowerCase().includes(term) ||
-      `lesson ${study.lessonNumber}`.includes(term)
+      title.includes(term) ||
+      scripture.includes(term) ||
+      summary.includes(term) ||
+      theme.includes(term) ||
+      `lesson ${study.lessonNumber || ''}`.includes(term)
     );
   });
 
   return (
     <div className="study-page select-none space-y-6 max-w-4xl mx-auto" id="bible-study-archive-screen">
-      
       {/* Back button */}
       <button
+        type="button"
         onClick={() => navigate('/bible-study')}
         className="flex items-center gap-1.5 text-xs font-semibold text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors self-start cursor-pointer"
         id="archive-back-btn"
@@ -78,13 +87,15 @@ export default function BibleStudyArchive({ bookmarkedStudyIds }: BibleStudyArch
       <div className="space-y-1">
         <div className="flex items-center gap-2 text-[var(--color-primary)]">
           <Archive className="w-5 h-5" />
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-primary)]">Fellowship Manual</span>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-primary)]">
+            Fellowship Manual
+          </span>
         </div>
         <h2 className="text-xl sm:text-2xl font-serif font-bold text-[var(--color-text-primary)]">
           Bible Study Archive
         </h2>
         <p className="text-xs text-[var(--color-text-secondary)]">
-          Browse previous weekly outlines, topics, study manuals, and scripture references
+          Browse published weekly outlines, topics, study manuals, and scripture references
         </p>
       </div>
 
@@ -113,17 +124,27 @@ export default function BibleStudyArchive({ bookmarkedStudyIds }: BibleStudyArch
         <EmptyState
           iconName="Search"
           title="No Studies Match Your Search"
-          description={`We couldn't find any archived lessons matching "${searchTerm}". Try searching for 'discipleship', 'faith', or 'Genesis'.`}
+          description={
+            searchTerm
+              ? `We couldn't find any archived lessons matching "${searchTerm}".`
+              : 'No published Bible study lessons are available in the archive yet.'
+          }
         />
       ) : (
         <div className="space-y-3.5" id="archive-studies-list">
           <span className="text-xs font-bold text-[var(--color-text-secondary)] uppercase tracking-wider px-1 block">
-            {filteredStudies.length} Archived {filteredStudies.length === 1 ? 'Lesson' : 'Lessons'}
+            {filteredStudies.length} Published {filteredStudies.length === 1 ? 'Lesson' : 'Lessons'}
           </span>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {filteredStudies.map((study) => {
               const isBookmarked = bookmarkedStudyIds.includes(study.id);
+              const displayDate = study.scheduledDate
+                ? formatStudyDate(study.scheduledDate)
+                : study.studyDate
+                ? formatStudyDate(study.studyDate)
+                : formatStudyDate(study.date);
+
               return (
                 <div
                   key={study.id}
@@ -136,17 +157,21 @@ export default function BibleStudyArchive({ bookmarkedStudyIds }: BibleStudyArch
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 text-[10px] font-bold text-[var(--color-primary)]">
                           <span className="bg-[var(--color-primary-tint)] px-2 py-0.5 rounded-md">
-                            Lesson {study.lessonNumber}
+                            {study.studyHeading || `Lesson ${study.lessonNumber}`}
                           </span>
-                          <span>•</span>
-                          <span className="text-[var(--color-text-secondary)] flex items-center gap-1 font-medium">
-                            <Calendar className="w-3 h-3" />
-                            {study.date}
-                          </span>
+                          {displayDate && (
+                            <>
+                              <span>•</span>
+                              <span className="text-[var(--color-text-secondary)] flex items-center gap-1 font-medium">
+                                <Calendar className="w-3 h-3" />
+                                {displayDate}
+                              </span>
+                            </>
+                          )}
                         </div>
 
                         <h3 className="font-serif font-bold text-base text-[var(--color-text-primary)] group-hover:text-[var(--color-primary)] transition-colors">
-                          {study.title}
+                          {study.title || study.topic}
                         </h3>
                       </div>
 
@@ -155,15 +180,17 @@ export default function BibleStudyArchive({ bookmarkedStudyIds }: BibleStudyArch
                       )}
                     </div>
 
-                    <p className="text-xs text-[var(--color-text-secondary)] line-clamp-2 leading-relaxed font-sans">
-                      {study.summary}
-                    </p>
+                    {(study.summary || study.introduction) && (
+                      <p className="text-xs text-[var(--color-text-secondary)] line-clamp-2 leading-relaxed font-sans">
+                        {study.summary || study.introduction}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between text-xs font-semibold pt-2.5 border-t border-[var(--color-border)]">
                     <span className="text-[var(--color-primary)] flex items-center gap-1 text-[11px]">
                       <BookOpen className="w-3.5 h-3.5" />
-                      Key Text: {study.keyScripture}
+                      Key Text: {study.textRef || study.keyScripture || 'Scripture'}
                     </span>
                     <span className="text-[var(--color-text-secondary)] flex items-center gap-0.5 text-[11px] group-hover:text-[var(--color-primary)] transition-colors">
                       <span>Read</span>

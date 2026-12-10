@@ -41,6 +41,7 @@ export const ROUTES = {
   HYMNS_BOOKMARKS: '/hymns/bookmarks',
   HYMN_READER: (id: string | number = ':hymnId') => `/hymns/read/${id}`,
   HYMN_DIRECT: (id: string | number = ':hymnId') => `/hymns/${id}`,
+  HOLY_EUCHARIST: '/holy-eucharist',
   
   ANNOUNCEMENTS: '/announcements',
   ANNOUNCEMENT_DETAIL: (id: string = ':id') => `/announcements/${id}`,
@@ -59,6 +60,7 @@ export const ROUTES = {
   ADMIN_CONTENT_EDITOR: '/admin/content/editor',
   ADMIN_CONTENT_PREVIEW: '/admin/content/preview',
   ADMIN_BIBLE_STUDY: '/admin/bible-study',
+  ADMIN_HOLY_EUCHARIST: '/admin/holy-eucharist',
   ADMIN_MEDIA: '/admin/media',
   ADMIN_SETTINGS: '/admin/settings',
   ADMIN_LEADERSHIP: '/admin/leadership',

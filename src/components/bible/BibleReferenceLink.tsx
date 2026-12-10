@@ -6,14 +6,17 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, ExternalLink, AlertTriangle } from 'lucide-react';
-import { BibleReference } from '../../types';
+import { BibleReference, ScriptureReference } from '../../types';
 import { buildBibleRoute, formatBibleReference, parseBibleReference } from '../../config/bible.config';
+import { isNavigableScriptureReference } from '../../services/bibleStudy/bibleStudy.service';
+
+export type LinkableScriptureReference = BibleReference | ScriptureReference;
 
 export interface BibleReferenceLinkProps {
-  reference: string | BibleReference;
+  reference: string | LinkableScriptureReference;
   variant?: 'inline' | 'badge' | 'button' | 'card';
   mode?: 'navigate' | 'overlay';
-  onOverlayOpen?: (refString: string, refObj?: BibleReference) => void;
+  onOverlayOpen?: (refString: string, refObj?: LinkableScriptureReference) => void;
   className?: string;
   showIcon?: boolean;
   children?: React.ReactNode;
@@ -26,33 +29,67 @@ export const BibleReferenceLink: React.FC<BibleReferenceLinkProps> = ({
   onOverlayOpen,
   className = '',
   showIcon = false,
-  children
+  children,
 }) => {
   const navigate = useNavigate();
 
   const isObjectRef = typeof reference === 'object' && reference !== null;
-  const isRecognized = isObjectRef ? (reference.recognized !== false) : true;
+  const hasConfidenceStatus = isObjectRef && 'confidenceStatus' in reference;
+  const isRecognized = isObjectRef ? reference.recognized !== false : true;
+  const isConfidenceNavigable = hasConfidenceStatus
+    ? isNavigableScriptureReference(reference as ScriptureReference)
+    : isRecognized;
 
-  const parsedRef: BibleReference | null = typeof reference === 'string' 
-    ? parseBibleReference(reference)
-    : reference;
+  const parsedRef: LinkableScriptureReference | null =
+    typeof reference === 'string' ? parseBibleReference(reference) : reference;
 
-  const displayString = children || (
-    typeof reference === 'string' 
-      ? reference 
-      : (reference.raw || formatBibleReference(reference))
-  );
+  const displayString =
+    children ||
+    (typeof reference === 'string'
+      ? reference
+      : reference.raw || formatBibleReference(reference as BibleReference));
 
-  // If the scripture reference was explicitly flagged as unrecognized by the backend
-  if (!isRecognized) {
+  const translationBadge =
+    isObjectRef && 'translationLabel' in reference && reference.translationLabel
+      ? reference.translationLabel
+      : isObjectRef && 'translationId' in reference && reference.translationId
+      ? reference.translationId
+      : null;
+
+  // Enforce backend confidence gate: low-confidence or unrecognised references must NOT be clickable
+  if (isObjectRef && !isConfidenceNavigable) {
+    const isLowConfidence =
+      hasConfidenceStatus &&
+      (reference as ScriptureReference).confidenceStatus === 'low' &&
+      reference.recognized === true;
+
     return (
-      <span 
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200 select-none ${className}`}
-        title="Unrecognized scripture reference — needs manual checking"
+      <span
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border select-none ${
+          isLowConfidence
+            ? 'bg-amber-50 text-amber-900 border-amber-200'
+            : 'bg-rose-50 text-rose-800 border-rose-200'
+        } ${className}`}
+        title={
+          isLowConfidence
+            ? 'Low-confidence scripture reference — please verify manually'
+            : 'Unrecognized scripture reference — needs manual checking'
+        }
+        data-confidence-status={
+          hasConfidenceStatus ? (reference as ScriptureReference).confidenceStatus : 'unrecognised'
+        }
       >
-        <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-        <span className="line-through opacity-80">{displayString}</span>
-        <span className="text-[10px] uppercase tracking-wider font-bold text-rose-600 bg-rose-100/80 px-1.5 py-0.2 rounded">Needs Check</span>
+        <AlertTriangle
+          className={`w-3.5 h-3.5 shrink-0 ${isLowConfidence ? 'text-amber-600' : 'text-rose-600'}`}
+        />
+        <span className={isLowConfidence ? '' : 'opacity-85'}>{displayString}</span>
+        <span
+          className={`text-[10px] uppercase tracking-wider font-bold px-1.5 py-0.2 rounded ${
+            isLowConfidence ? 'text-amber-700 bg-amber-100/80' : 'text-rose-600 bg-rose-100/80'
+          }`}
+        >
+          {isLowConfidence ? 'Low Confidence' : 'Needs Check'}
+        </span>
       </span>
     );
   }
@@ -61,9 +98,10 @@ export const BibleReferenceLink: React.FC<BibleReferenceLinkProps> = ({
     e.preventDefault();
     e.stopPropagation();
 
-    const refString = typeof reference === 'string' 
-      ? reference 
-      : (reference.raw || formatBibleReference(reference));
+    const refString =
+      typeof reference === 'string'
+        ? reference
+        : reference.raw || formatBibleReference(reference as BibleReference);
 
     if (mode === 'overlay' && onOverlayOpen) {
       onOverlayOpen(refString, parsedRef || undefined);
@@ -71,7 +109,15 @@ export const BibleReferenceLink: React.FC<BibleReferenceLinkProps> = ({
     }
 
     if (parsedRef && parsedRef.chapter) {
-      const targetRoute = buildBibleRoute(parsedRef);
+      const bookId = parsedRef.bookId || ('book' in parsedRef ? parsedRef.book : '') || '';
+      const targetRoute = buildBibleRoute({
+        book: 'bookName' in parsedRef ? parsedRef.bookName || bookId : (parsedRef as BibleReference).book,
+        bookId,
+        chapter: parsedRef.chapter,
+        verseStart: parsedRef.verseStart,
+        verseEnd: parsedRef.verseEnd ?? undefined,
+        raw: parsedRef.raw,
+      });
       navigate(targetRoute);
     } else if (typeof reference === 'string') {
       navigate(`/bible/search?q=${encodeURIComponent(reference)}`);
@@ -90,6 +136,7 @@ export const BibleReferenceLink: React.FC<BibleReferenceLinkProps> = ({
       >
         {showIcon && <BookOpen className="w-3 h-3 shrink-0" />}
         <span>{displayString}</span>
+        {translationBadge && <span className="text-[9px] uppercase opacity-75">[{translationBadge}]</span>}
       </button>
     );
   }
@@ -103,6 +150,7 @@ export const BibleReferenceLink: React.FC<BibleReferenceLinkProps> = ({
       >
         {showIcon && <BookOpen className="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" />}
         <span>{displayString}</span>
+        {translationBadge && <span className="text-[10px] uppercase opacity-75">[{translationBadge}]</span>}
         <ExternalLink className="w-3 h-3 text-[var(--color-text-secondary)] opacity-70 shrink-0" />
       </button>
     );
@@ -122,7 +170,9 @@ export const BibleReferenceLink: React.FC<BibleReferenceLinkProps> = ({
             <p className="text-xs font-bold text-[var(--color-text-primary)] group-hover:text-[var(--color-primary)] transition-colors">
               {displayString}
             </p>
-            <p className="text-[10px] text-[var(--color-text-secondary)]">Holy Bible Scripture Reference</p>
+            <p className="text-[10px] text-[var(--color-text-secondary)]">
+              Holy Bible Scripture Reference{translationBadge ? ` (${translationBadge})` : ''}
+            </p>
           </div>
         </div>
         <ExternalLink className="w-3.5 h-3.5 text-[var(--color-text-secondary)] group-hover:text-[var(--color-primary)] transition-colors" />

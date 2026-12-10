@@ -49,6 +49,7 @@ const BibleStudyReader = lazyWithRetry(() => import('./screens/BibleStudyReader'
 const BibleStudyArchive = lazyWithRetry(() => import('./screens/BibleStudyArchive'));
 const HymnHome = lazyWithRetry(() => import('./screens/HymnHome'));
 const HymnReader = lazyWithRetry(() => import('./screens/HymnReader'));
+const HolyEucharistReader = lazyWithRetry(() => import('./screens/HolyEucharistReader'));
 
 // Foundational School Screens (Lazy-loaded for Phase 3.4B.2 route code-splitting)
 const FSHome = lazyWithRetry(() => import('./screens/FSHome'));
@@ -78,6 +79,7 @@ const AdminSystemConfiguration = lazyWithRetry(() => import('./screens/admin/Adm
 const AdminRoleAssignmentExecution = lazyWithRetry(() => import('./screens/admin/AdminRoleAssignmentExecution').then(m => ({ default: m.AdminRoleAssignmentExecution })));
 const AdminWebsiteContentEditor = lazyWithRetry(() => import('./screens/admin/AdminWebsiteContentEditor').then(m => ({ default: m.AdminWebsiteContentEditor })));
 const AdminBibleStudyDashboard = lazyWithRetry(() => import('./screens/admin/AdminBibleStudyDashboard').then(m => ({ default: m.AdminBibleStudyDashboard })));
+const AdminHolyEucharist = lazyWithRetry(() => import('./screens/admin/AdminHolyEucharist').then(m => ({ default: m.AdminHolyEucharist })));
 const AdminPresidentAnalytics = lazyWithRetry(() => import('./screens/admin/AdminPresidentAnalytics').then(m => ({ default: m.AdminPresidentAnalytics })));
 
 // Foundational School Admin Platform Screens (Lazy-loaded)
@@ -95,6 +97,19 @@ import { FSLoadingFallback } from './components/fs/FSLoadingFallback';
 import { FSRouteErrorBoundary } from './components/fs/FSRouteErrorBoundary';
 import { MemberRouteLoadingFallback } from './components/common/MemberRouteLoadingFallback';
 import { MemberRouteErrorBoundary } from './components/common/MemberRouteErrorBoundary';
+import { useHolyEucharistStatus } from './services/holyEucharist/holyEucharist.service';
+
+const HolyEucharistRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const statusSnapshot = useHolyEucharistStatus();
+  if (!statusSnapshot.hasChecked || statusSnapshot.isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FDFBF9]">
+        <div className="w-8 h-8 border-2 border-[#5B0617] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+  return <>{children}</>;
+};
 
 interface AdminLazyWrapperProps {
   children: React.ReactNode;
@@ -269,9 +284,9 @@ function AppContent() {
   const [bookmarkedHymnIds, setBookmarkedHymnIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('asf_bookmarked_hymns');
-      return saved ? JSON.parse(saved) : ['sop-12'];
+      return saved ? JSON.parse(saved) : ['sop-3'];
     } catch {
-      return ['sop-12'];
+      return ['sop-3'];
     }
   });
 
@@ -524,7 +539,7 @@ function AppContent() {
   const unreadCount = notifications.filter(n => !n.read).length;
 
   // Render Layout Helper: wraps screens with Header and Drawer when authenticated
-  const renderLayout = (component: React.ReactNode, options: { hideHeader?: boolean } = {}) => {
+  const renderLayout = (component: React.ReactNode, options: { hideHeader?: boolean; hideBottomNav?: boolean } = {}) => {
     if (isAuthLoading) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-[var(--color-bg-primary)]">
@@ -557,12 +572,12 @@ function AppContent() {
         />
 
         {/* Content canvas pane */}
-        <main className="flex-1 flex flex-col overflow-y-auto pb-16 md:pb-0">
+        <main className={`flex-1 flex flex-col overflow-y-auto ${options.hideBottomNav ? '' : 'pb-16 md:pb-0'}`}>
           {component}
         </main>
 
         {/* Mobile sticky bottom nav */}
-        <BottomNav />
+        {!options.hideBottomNav && <BottomNav />}
       </div>
     );
   };
@@ -857,6 +872,19 @@ function AppContent() {
             />
           </MemberLazyWrapper>
         )} 
+      />
+
+      {/* Holy Eucharist Conditional Liturgical Reader */}
+      <Route
+        path="/holy-eucharist"
+        element={renderLayout(
+          <HolyEucharistRouteGuard>
+            <MemberLazyWrapper fallbackTitle="Unable to load Holy Eucharist" message="Loading Holy Eucharist...">
+              <HolyEucharistReader />
+            </MemberLazyWrapper>
+          </HolyEucharistRouteGuard>,
+          { hideHeader: true, hideBottomNav: true }
+        )}
       />
       <Route 
         path="/hymns/search" 
@@ -1214,6 +1242,16 @@ function AppContent() {
             <AdminRouteGuard requiredPermission="bibleStudy.view" moduleName="Bible Study Outlines & Curriculum" requiredScope="Publicity Coordinator">
               <AdminLazyWrapper message="Loading Bible study workspace...">
                 <AdminBibleStudyDashboard />
+              </AdminLazyWrapper>
+            </AdminRouteGuard>
+          } 
+        />
+        <Route 
+          path="holy-eucharist" 
+          element={
+            <AdminRouteGuard requiredPermission="holyEucharist.view" moduleName="Holy Eucharist Liturgy" requiredScope="Publicity Coordinator">
+              <AdminLazyWrapper message="Loading Holy Eucharist workspace...">
+                <AdminHolyEucharist />
               </AdminLazyWrapper>
             </AdminRouteGuard>
           } 

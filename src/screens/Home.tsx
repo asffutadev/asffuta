@@ -17,7 +17,8 @@ import {
   BookMarked,
   Clock,
   MapPin,
-  ChevronRight
+  ChevronRight,
+  ScrollText
 } from 'lucide-react';
 import { UserProfile, BibleStudyItem, Announcement } from '../types';
 import { formatEventTime } from '../utils/eventDate';
@@ -25,6 +26,7 @@ import { EventItem } from '../types/event';
 import { bibleStudyService } from '../services/bibleStudy/bibleStudy.service';
 import { eventsService } from '../services/events/events.service';
 import { announcementsService } from '../services/announcements/announcements.service';
+import { useHolyEucharistStatus } from '../services/holyEucharist/holyEucharist.service';
 
 interface HomeProps {
   currentUser: UserProfile | null;
@@ -38,6 +40,7 @@ export default function Home({ currentUser }: HomeProps) {
   const [latestStudy, setLatestStudy] = useState<BibleStudyItem | null>(null);
   const [upcomingEvent, setUpcomingEvent] = useState<EventItem | null>(null);
   const [latestAnnouncement, setLatestAnnouncement] = useState<Announcement | null>(null);
+  const eucharistStatus = useHolyEucharistStatus();
 
   useEffect(() => {
     let isMounted = true;
@@ -171,15 +174,19 @@ export default function Home({ currentUser }: HomeProps) {
                     {latestStudy.subTheme}
                   </p>
                 )}
-                {latestStudy.memoryVerse && (
+                {latestStudy.memoryVerse && (latestStudy.memoryVerse.text || latestStudy.memoryVerse.reference) && (
                   <p className="text-xs text-white/90 italic mt-2 leading-relaxed font-serif">
-                    "{latestStudy.memoryVerse.text}" - <strong className="font-sans text-amber-300">{latestStudy.memoryVerse.reference}</strong>
+                    {latestStudy.memoryVerse.text ? `"${latestStudy.memoryVerse.text}"` : ''}
+                    {latestStudy.memoryVerse.text && latestStudy.memoryVerse.reference ? ' - ' : ''}
+                    {latestStudy.memoryVerse.reference && (
+                      <strong className="font-sans text-amber-300">{latestStudy.memoryVerse.reference}</strong>
+                    )}
                   </p>
                 )}
               </div>
 
               <div className="flex items-center justify-between text-xs text-amber-200 font-semibold border-t border-white/15 pt-3">
-                <span>Passage: {latestStudy.keyScripture || 'Scripture Reading'}</span>
+                <span>Passage: {latestStudy.textRef || latestStudy.keyScripture || 'Scripture Reading'}</span>
                 <span className="flex items-center gap-1 group-hover:translate-x-1 transition-transform">
                   <span>Open Study</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -296,6 +303,25 @@ export default function Home({ currentUser }: HomeProps) {
                   <p className="text-[10px] text-[var(--color-text-secondary)]">Notices & Updates</p>
                 </div>
               </div>
+
+              {/* Conditional Holy Eucharist Reader (visible only when active) */}
+              {eucharistStatus.isAvailable && (
+                <div
+                  onClick={() => navigate('/holy-eucharist')}
+                  className="bg-white rounded-2xl border border-[#B99A68]/60 p-4 flex flex-col justify-between h-32 hover:border-[#5B0617] hover:shadow-xs transition-all cursor-pointer group"
+                  id="tile-holy-eucharist"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#5B0617]/10 text-[#5B0617] flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <ScrollText className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm text-[var(--color-text-primary)] group-hover:text-[#5B0617] transition-colors">
+                      Holy Eucharist
+                    </h4>
+                    <p className="text-[10px] text-[var(--color-text-secondary)]">Order of Service</p>
+                  </div>
+                </div>
+              )}
             </div>
           </section>
         </div>

@@ -9,46 +9,45 @@ import { APP_CONFIG } from '../../../config/app.config';
 import { apiClient } from '../../api/client';
 
 describe('Hymns Service', () => {
-  it('retrieves all hymns', async () => {
+  it('retrieves all 5 hymns', async () => {
     const hymns = await hymnsService.getHymns();
     expect(hymns).toBeDefined();
-    expect(hymns.length).toBeGreaterThan(0);
-    expect(hymns.some(h => h.number === 201)).toBe(true);
+    expect(hymns.length).toBe(5);
+    expect(hymns.some(h => h.number === 1)).toBe(true);
   });
 
   it('retrieves hymn by ID and by Number', async () => {
-    const hymnById = await hymnsService.getHymnById('sop-201');
+    const hymnById = await hymnsService.getHymnById('sop-1');
     expect(hymnById).not.toBeNull();
-    expect(hymnById?.title).toBe('Arise, Shine!');
-    expect(hymnById?.number).toBe(201);
+    expect(hymnById?.title).toBe('Come, Thou Long Expected Jesus');
+    expect(hymnById?.number).toBe(1);
 
-    const hymnByNum = await hymnsService.getHymnByNumber(201);
-    expect(hymnByNum).not.toBeNull();
-    expect(hymnByNum?.id).toBe('sop-201');
+    const hymnByNum = await hymnsService.getHymnByNumber(1);
+    expect(hymnByNum?.id).toBe('sop-1');
 
-    const flexible = await hymnsService.getHymnByIdOrNumber('201');
-    expect(flexible?.id).toBe('sop-201');
+    const flexible = await hymnsService.getHymnByIdOrNumber('1');
+    expect(flexible?.id).toBe('sop-1');
   });
 
   it('searches hymns by title and lyrics', async () => {
-    const resultsTitle = await hymnsService.searchHymns('Arise');
-    expect(resultsTitle.some(h => h.id === 'sop-201')).toBe(true);
+    const resultsTitle = await hymnsService.searchHymns('Expected');
+    expect(resultsTitle.some(h => h.id === 'sop-1')).toBe(true);
 
-    const resultsLyric = await hymnsService.searchHymns('cherubim');
-    expect(resultsLyric.some(h => h.number === 1)).toBe(true);
+    const resultsLyric = await hymnsService.searchHymns('blood of Jesus');
+    expect(resultsLyric.some(h => h.number === 3)).toBe(true);
 
-    const resultsNumber = await hymnsService.searchHymns('201');
-    expect(resultsNumber.some(h => h.number === 201)).toBe(true);
+    const resultsNumber = await hymnsService.searchHymns('3');
+    expect(resultsNumber.some(h => h.number === 3)).toBe(true);
   });
 
   it('retrieves category summaries and distinct categories', async () => {
     const categories = await hymnsService.getCategories();
     expect(categories.length).toBeGreaterThan(0);
-    expect(categories).toContain('Praise & Renewal');
+    expect(categories).toContain('Advent & Expectation');
 
     const summaries = await hymnsService.getCategorySummaries();
     expect(summaries.length).toBeGreaterThan(0);
-    expect(summaries.find(s => s.name === 'Praise & Renewal')?.count).toBeGreaterThan(0);
+    expect(summaries.find(s => s.name === 'Advent & Expectation')?.count).toBeGreaterThan(0);
   });
 
   it('retrieves today featured hymn', async () => {
@@ -71,9 +70,9 @@ describe('Hymns Service', () => {
 
   it('retrieves quick navigation numbers', async () => {
     const numbers = await hymnsService.getQuickNumbers();
-    expect(numbers.length).toBeGreaterThan(0);
-    expect(numbers).toContain(201);
+    expect(numbers.length).toBe(5);
     expect(numbers).toContain(1);
+    expect(numbers).toContain(5);
   });
 });
 
@@ -98,23 +97,23 @@ describe('Hymns Service live-mode 404 fallback', () => {
     });
 
     const hymns = await hymnsService.getHymns();
-    expect(hymns.length).toBeGreaterThan(0);
-    expect(hymns.some(h => h.id === 'sop-201')).toBe(true);
+    expect(hymns.length).toBe(5);
+    expect(hymns.some(h => h.id === 'sop-1')).toBe(true);
 
     const today = await hymnsService.getTodayHymn();
     expect(today).not.toBeNull();
 
-    const byId = await hymnsService.getHymnByIdOrNumber('sop-12');
-    expect(byId?.title).toBe('Great Is Thy Faithfulness');
+    const byId = await hymnsService.getHymnByIdOrNumber('sop-3');
+    expect(byId?.title).toBe('What Can Wash Away My Sin');
 
     const byNum = await hymnsService.getHymnByNumber(1);
-    expect(byNum?.title).toContain('Holy, Holy, Holy');
+    expect(byNum?.title).toContain('Come, Thou Long Expected Jesus');
 
-    const searched = await hymnsService.searchHymns('Faithfulness');
-    expect(searched.some(h => h.id === 'sop-12')).toBe(true);
+    const searched = await hymnsService.searchHymns('Christ Alone');
+    expect(searched.some(h => h.id === 'sop-2')).toBe(true);
 
     const categories = await hymnsService.getCategories();
-    expect(categories).toContain('Praise & Renewal');
+    expect(categories).toContain('Advent & Expectation');
   });
 
   it('propagates unexpected 500 server errors when backend fails outside fallback codes', async () => {
