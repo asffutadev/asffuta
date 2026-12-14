@@ -203,20 +203,26 @@ export default function Register({ onLoginSuccess }: RegisterProps) {
             </div>
 
             {/* Full Name */}
-            <Input
-              id="register-name-input"
-              label="Full Name *"
-              type="text"
-              autoComplete="name"
-              autoCapitalize="words"
-              placeholder="e.g. Samuel Adebayo"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              leadingIcon={User}
-              disabled={isLoading}
-              showClearButton={true}
-              onClear={() => setName('')}
-            />
+            <div className="space-y-1">
+              <Input
+                id="register-name-input"
+                label="Full Name *"
+                type="text"
+                autoComplete="name"
+                autoCapitalize="words"
+                placeholder="First Name Surname (e.g. Temiloluwa Afolabi)"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                leadingIcon={User}
+                disabled={isLoading}
+                showClearButton={true}
+                onClear={() => setName('')}
+                aria-describedby="register-name-hint"
+              />
+              <p className="text-[11px] text-[var(--color-text-secondary)] pl-0.5" id="register-name-hint">
+                Enter your first name first (e.g. Temiloluwa Afolabi) so fellowship greetings address you properly.
+              </p>
+            </div>
 
             {/* Email */}
             <Input

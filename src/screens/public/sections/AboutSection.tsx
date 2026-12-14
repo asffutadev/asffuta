@@ -13,6 +13,12 @@ import { useMediaPlacements } from '../../../hooks/useMediaPlacement';
 import { ImageWithFallback } from '../../../components/common/ImageWithFallback';
 import { MediaAsset } from '../../../types/media';
 import { BRAND_CONFIG } from '../../../config/brand.config';
+import {
+  FestiveBellsAndSprig,
+  FestiveCornerGarland,
+  FestiveStarMotif,
+  FestiveWreath,
+} from '../../../components/festive';
 
 function PrayIcon({ className = 'w-[18px] h-[18px]' }: { className?: string }) {
   return (
@@ -172,9 +178,12 @@ export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
               01 · ABOUT ASF
             </p>
           </div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#77716D]">
-            Christ at the Centre · FUTA Campus
-          </p>
+          <div className="flex items-center gap-2">
+            <FestiveStarMotif className="w-3 h-3 text-[#B99A68] shrink-0" />
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#77716D]">
+              Christ at the Centre · FUTA Campus
+            </p>
+          </div>
         </div>
 
         {/* Part One: Asymmetrical Photography-Led Editorial Story */}
@@ -223,6 +232,11 @@ export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
                 data-placement-key="public.about.community_photo"
                 className="group relative rounded-[4px] overflow-hidden border border-[#D5CEC7] bg-[#F3E8EA]"
               >
+                <FestiveCornerGarland
+                  variant="light"
+                  position="top-right"
+                  className="absolute top-1.5 right-1.5 w-20 h-16 sm:w-24 sm:h-20 z-10 opacity-95"
+                />
                 <div className="aspect-[4/3] sm:aspect-[16/11] lg:aspect-[5/4] w-full overflow-hidden">
                   <ImageWithFallback
                     src={optimizedImageUrl}
@@ -242,17 +256,26 @@ export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
                   <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#77716D]">
                     Anglican Students&apos; Fellowship · FUTA
                   </span>
-                  <span className="w-1.5 h-1.5 bg-[#5B0617] shrink-0" aria-hidden="true" />
+                  <FestiveStarMotif className="w-3.5 h-3.5 text-[#B99A68] shrink-0" twinkle />
                 </figcaption>
               </figure>
             ) : (
               <div
                 data-testid="about-photo-fallback"
-                className="relative rounded-[4px] border border-[#D5CEC7] bg-[#F3E8EA] p-5 sm:p-7 lg:p-9 min-h-[290px] sm:min-h-[340px] lg:aspect-[5/4] flex flex-col justify-between gap-5"
+                className="relative rounded-[4px] border border-[#D5CEC7] bg-[#F3E8EA] p-5 sm:p-7 lg:p-9 min-h-[290px] sm:min-h-[340px] lg:aspect-[5/4] flex flex-col justify-between gap-5 overflow-hidden"
               >
                 <div
                   className="pointer-events-none absolute inset-2.5 sm:inset-3.5 border border-[#B99A68]/40 rounded-[2px]"
                   aria-hidden="true"
+                />
+                <FestiveWreath
+                  tone="light"
+                  className="absolute top-3 right-3 w-12 h-12 sm:w-14 sm:h-14 z-20 opacity-95"
+                />
+                <FestiveCornerGarland
+                  variant="light"
+                  position="bottom-right"
+                  className="absolute bottom-2 right-2 w-24 h-18 opacity-85"
                 />
 
                 <div className="relative z-10 flex items-center justify-between gap-3 border-b border-[#D5CEC7]/90 pb-3">
@@ -304,9 +327,12 @@ export default function AboutSection({ aboutContent }: AboutSectionProps = {}) {
         >
           <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 lg:gap-12 mb-8 sm:mb-10 lg:mb-12">
             <div className="border-l-2 border-[#5B0617] pl-4 sm:pl-6 max-w-2xl">
-              <h2 className="font-body-reading font-semibold text-[28px] sm:text-[34px] lg:text-[40px] text-[#5B0617] leading-[1.14] tracking-[-0.02em] mb-2.5">
-                It&apos;s More Than a Service.
-              </h2>
+              <div className="flex items-center gap-2.5 mb-2.5">
+                <h2 className="font-body-reading font-semibold text-[28px] sm:text-[34px] lg:text-[40px] text-[#5B0617] leading-[1.14] tracking-[-0.02em]">
+                  It&apos;s More Than a Service.
+                </h2>
+                <FestiveWreath tone="light" className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
+              </div>
               <p className="font-sans text-[16px] sm:text-[17px] text-[#242326]/90 leading-[1.65] max-w-[54ch]">
                 There is more to ASF than showing up for a meeting. It&apos;s about what happens
                 when students choose to walk with Christ, together.

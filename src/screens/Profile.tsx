@@ -20,6 +20,11 @@ import {
 } from 'lucide-react';
 import Input from '../components/common/Input';
 import { ImageWithFallback } from '../components/common/ImageWithFallback';
+import {
+  formatMemberGreetingName,
+  getStoredPreferredGreetingName,
+  setStoredPreferredGreetingName,
+} from '../utils/memberGreeting';
 
 interface ProfileProps {
   currentUser: UserProfile | null;
@@ -46,20 +51,32 @@ export default function Profile({ currentUser, onUpdateProfile }: ProfileProps) 
 
   // Editable fields state
   const [name, setName] = useState(user.name);
-  const [department, setDepartment] = useState(user.department);
+  const [preferredName, setPreferredName] = useState(
+    user.preferredName || getStoredPreferredGreetingName(user.id) || ''
+  );
+  const [department, setDepartment] = useState(user.department || '');
   const [level, setLevel] = useState(user.academicLevel || user.level || '400 Level');
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || '');
   
   const [toastMessage, setToastMessage] = useState('');
   const [isDragging, setIsDragging] = useState(false);
 
+  const previewGreeting = formatMemberGreetingName({
+    ...user,
+    name,
+    preferredName: preferredName.trim() || undefined,
+  });
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanPreferred = preferredName.trim();
+    setStoredPreferredGreetingName(user.id, cleanPreferred);
     
     // Trigger update handler (excluding subgroup which is administered by leadership)
     onUpdateProfile({
       ...user,
       name,
+      preferredName: cleanPreferred || undefined,
       department,
       academicLevel: level,
       level: level,
@@ -202,15 +219,38 @@ export default function Profile({ currentUser, onUpdateProfile }: ProfileProps) 
         </div>
 
         {/* Full Name field */}
-        <Input
-          id="profile-name"
-          label="Full Name"
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          leadingIcon={User}
-          required
-        />
+        <div className="space-y-1">
+          <Input
+            id="profile-name"
+            label="Full Name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            leadingIcon={User}
+            required
+          />
+          <p className="text-[11px] text-[var(--color-text-secondary)] ml-1">
+            Recommended format: First Name Surname (e.g. Temiloluwa Afolabi).
+          </p>
+        </div>
+
+        {/* Preferred Greeting First Name */}
+        <div className="space-y-1">
+          <Input
+            id="profile-preferred-name"
+            label="Preferred First Name (Optional)"
+            type="text"
+            placeholder="e.g. Temiloluwa"
+            value={preferredName}
+            onChange={(e) => setPreferredName(e.target.value)}
+            leadingIcon={User}
+            showClearButton={true}
+            onClear={() => setPreferredName('')}
+          />
+          <p className="text-[11px] text-[var(--color-text-secondary)] ml-1">
+            Dashboard greeting preview: <span className="font-semibold text-[var(--color-primary)]">{previewGreeting}</span>
+          </p>
+        </div>
 
         {/* Contact/Email (Read-only) */}
         <div>

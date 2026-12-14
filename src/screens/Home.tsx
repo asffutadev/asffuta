@@ -27,6 +27,17 @@ import { bibleStudyService } from '../services/bibleStudy/bibleStudy.service';
 import { eventsService } from '../services/events/events.service';
 import { announcementsService } from '../services/announcements/announcements.service';
 import { useHolyEucharistStatus } from '../services/holyEucharist/holyEucharist.service';
+import { FESTIVE_CONFIG } from '../config/festive.config';
+import { formatMemberGreetingName } from '../utils/memberGreeting';
+import {
+  FestiveBellsAndSprig,
+  FestiveChristmasTree,
+  FestiveGiftCluster,
+  FestiveSnowfall,
+  FestiveStarMotif,
+  FestiveStringLights,
+  FestiveWreath,
+} from '../components/festive';
 
 interface HomeProps {
   currentUser: UserProfile | null;
@@ -86,54 +97,74 @@ export default function Home({ currentUser }: HomeProps) {
     return 'Good evening';
   };
 
-  // Greeting name logic: Bro [First Name] | Sis [First Name] | [First Name] | Fellowship Member
-  const getGreetingName = () => {
-    if (!currentUser?.name) {
-      return 'Fellowship Member';
-    }
-    const firstName = currentUser.name.trim().split(/\s+/)[0];
-    if (currentUser.gender === 'Male') {
-      return `Bro ${firstName}`;
-    }
-    if (currentUser.gender === 'Female') {
-      return `Sis ${firstName}`;
-    }
-    return firstName;
-  };
+  // Greeting name logic: Bro. [First Name] | Sis. [First Name] | [First Name] | Fellowship Member
+  const getGreetingName = () => formatMemberGreetingName(currentUser);
 
   const hasCommunityContent = Boolean(upcomingEvent || latestAnnouncement);
 
   return (
     <div className="flex-1 p-4 sm:p-6 lg:p-8 max-w-2xl lg:max-w-6xl mx-auto w-full space-y-6 select-none" id="member-home-screen">
       
-      {/* Warm Personal Greeting & Profile Context */}
+      {/* Warm Personal Greeting & Profile Context (Mobile-First Festive Composition) */}
       <section 
-        className="bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4" 
+        className="relative overflow-hidden bg-white rounded-2xl border border-[#E4E4E7] p-4 pt-9 sm:p-6 sm:pt-10 shadow-xs flex items-center justify-between gap-3 sm:gap-5" 
         id="home-greeting-panel"
       >
-        <div>
+        <FestiveStringLights
+          variant="light"
+          density="compact"
+          className="md:hidden absolute inset-x-0 top-0 h-8 opacity-95"
+        />
+        <FestiveStringLights
+          variant="light"
+          density="full"
+          className="hidden md:block absolute inset-x-0 top-0 h-9 opacity-95"
+        />
+
+        <div className="relative z-10 min-w-0 flex-1 space-y-1">
+          {FESTIVE_CONFIG.enabled && (
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[#5B0617]">
+              <FestiveWreath tone="light" className="w-4 h-4 shrink-0" />
+              <span className="truncate">{FESTIVE_CONFIG.greetingSubtitle}</span>
+            </div>
+          )}
           <p className="text-xs text-[var(--color-text-secondary)] font-medium">
             {getGreeting()},
           </p>
-          <h1 className="text-xl sm:text-2xl font-serif font-bold text-[var(--color-text-primary)] mt-0.5" id="home-greeting-heading">
+          <h1 className="text-xl sm:text-2xl font-serif font-bold text-[var(--color-text-primary)] leading-tight" id="home-greeting-heading">
             {getGreetingName()}
           </h1>
+
+          {/* Member fellowship context badges */}
+          {(currentUser?.department || currentUser?.level || currentUser?.subgroup) && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs text-[var(--color-text-secondary)]">
+              {currentUser?.department && (
+                <span className="font-medium text-[var(--color-text-primary)]">{currentUser.department}</span>
+              )}
+              {currentUser?.department && currentUser?.level && <span className="text-[#A1A1AA]">•</span>}
+              {currentUser?.level && (
+                <span className="font-medium text-[var(--color-text-primary)] tabular-nums">{currentUser.level}</span>
+              )}
+              {(currentUser?.department || currentUser?.level) && currentUser?.subgroup && <span className="text-[#A1A1AA]">•</span>}
+              {currentUser?.subgroup && (
+                <span className="font-medium text-[#5B0617]">{currentUser.subgroup}</span>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Member fellowship context badges */}
-        {(currentUser?.department || currentUser?.level || currentUser?.subgroup) && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5 sm:pt-0 text-xs text-[var(--color-text-secondary)]">
-            {currentUser?.department && (
-              <span className="font-medium text-[var(--color-text-primary)]">{currentUser.department}</span>
-            )}
-            {currentUser?.department && currentUser?.level && <span className="text-[#A1A1AA]">•</span>}
-            {currentUser?.level && (
-              <span className="font-medium text-[var(--color-text-primary)] tabular-nums">{currentUser.level}</span>
-            )}
-            {(currentUser?.department || currentUser?.level) && currentUser?.subgroup && <span className="text-[#A1A1AA]">•</span>}
-            {currentUser?.subgroup && (
-              <span className="font-medium text-[#5B0617]">{currentUser.subgroup}</span>
-            )}
+        {/* Dedicated Illustrated Festive Vignette (shrink-0 so zero text overlap on 375px) */}
+        {FESTIVE_CONFIG.enabled && (
+          <div className="relative z-10 shrink-0 flex items-end gap-1.5 pt-1">
+            <FestiveChristmasTree
+              variant="compact"
+              tone="light"
+              className="w-16 h-20 sm:w-20 sm:h-24"
+            />
+            <FestiveGiftCluster
+              tone="light"
+              className="hidden sm:block w-16 h-11 -ml-3"
+            />
           </div>
         )}
       </section>
@@ -149,19 +180,20 @@ export default function Home({ currentUser }: HomeProps) {
               className="relative bg-[#5B0617] text-white p-5 sm:p-6 rounded-2xl cursor-pointer hover:bg-[#7A1F2B] transition-all shadow-xs space-y-3 overflow-hidden group"
               id="home-current-study-card"
             >
-              <div className="absolute top-0 right-0 p-4 opacity-10">
+              <FestiveSnowfall intensity="minimal" className="absolute inset-0 z-0 opacity-60" />
+              <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
                 <BookMarked className="w-24 h-24 text-white" />
               </div>
-
-              <div className="flex items-center justify-between">
+              <div className="relative z-10 flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-amber-300">
                   <BookOpen className="w-4 h-4 shrink-0" />
                   <span className="text-[11px] font-extrabold uppercase tracking-wider">
                     ACTIVE BIBLE STUDY OUTLINE
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-amber-200 tabular-nums">
-                  Lesson {latestStudy.lessonNumber}
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-200 tabular-nums">
+                  <FestiveStarMotif className="w-3.5 h-3.5 text-amber-300 shrink-0" twinkle />
+                  <span>Lesson {latestStudy.lessonNumber}</span>
                 </span>
               </div>
 
@@ -197,9 +229,16 @@ export default function Home({ currentUser }: HomeProps) {
 
           {/* Primary Fellowship Navigation Tiles */}
           <section className="space-y-3" id="home-modules-section">
-            <h3 className="text-xs font-bold text-[var(--color-text-secondary)] uppercase tracking-wider px-1">
-              Fellowship Digital Services
-            </h3>
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-xs font-bold text-[var(--color-text-secondary)] uppercase tracking-wider">
+                Fellowship Digital Services
+              </h3>
+              <FestiveBellsAndSprig
+                variant="twin-bells"
+                tone="light"
+                className="w-7 h-6 shrink-0"
+              />
+            </div>
             
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {/* Scripture Reader */}
@@ -331,13 +370,14 @@ export default function Home({ currentUser }: HomeProps) {
           <div className="lg:col-span-5 space-y-6" id="home-community-column">
             {/* Upcoming Event Preview */}
             {upcomingEvent && (
-              <section className="bg-white rounded-2xl border border-[#E4E4E7] p-5 shadow-xs space-y-3" id="home-upcoming-event-card">
+              <section className="relative overflow-hidden bg-white rounded-2xl border border-[#E4E4E7] p-5 shadow-xs space-y-3" id="home-upcoming-event-card">
                 <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-[#5B0617]" />
                     <h3 className="font-bold text-xs uppercase tracking-wider text-[#18181B]">
                       Upcoming Fellowship Gathering
                     </h3>
+                    <FestiveStarMotif className="w-3 h-3 text-[#D4AF37] shrink-0" twinkle />
                   </div>
                   <button 
                     onClick={() => navigate('/events')}
@@ -372,7 +412,7 @@ export default function Home({ currentUser }: HomeProps) {
 
             {/* Latest Broadcast Notice */}
             {latestAnnouncement && (
-              <section className="bg-white rounded-2xl border border-[#E4E4E7] p-5 shadow-xs space-y-3" id="home-latest-notice-card">
+              <section className="relative overflow-hidden bg-white rounded-2xl border border-[#E4E4E7] p-5 shadow-xs space-y-3" id="home-latest-notice-card">
                 <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
                   <div className="flex items-center gap-2">
                     <Megaphone className="w-4 h-4 text-[#5B0617]" />

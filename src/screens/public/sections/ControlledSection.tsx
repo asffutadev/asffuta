@@ -18,6 +18,7 @@ import {
   HeartHandshake,
   Star,
 } from 'lucide-react';
+import { FestiveStarMotif } from '../../../components/festive';
 
 interface ControlledSectionProps {
   section: DynamicWebsiteSection;
@@ -54,7 +55,7 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
 
   const renderEditorialRegister = (label: string, centered = false) => (
     <div
-      className={`inline-flex items-center gap-3 mb-4 ${
+      className={`inline-flex items-center gap-2.5 mb-4 ${
         centered ? 'justify-center' : ''
       }`}
     >
@@ -66,6 +67,7 @@ export const ControlledSection: React.FC<ControlledSectionProps> = ({ section })
       >
         {label}
       </span>
+      <FestiveStarMotif className="w-3 h-3 text-[#B99A68] shrink-0" />
     </div>
   );
 

@@ -31,6 +31,8 @@ import {
 import { UserProfile } from '../types';
 import { isAuthorizedAdminRole, resolveAdminPortalRoles } from '../types/adminTypes';
 import { useHolyEucharistStatus } from '../services/holyEucharist/holyEucharist.service';
+import { FESTIVE_CONFIG } from '../config/festive.config';
+import { FestiveStringLights, FestiveWreath } from './festive';
 
 interface NavigationDrawerProps {
   isOpen: boolean;
@@ -279,23 +281,41 @@ const navSections: NavSection[] = [
       >
         {/* Maroon Modern Header with User Profile Summary */}
         <div 
-          className="relative bg-gradient-to-b from-[#5B0617] via-[#7A1F2B] to-[#7A1F2B] text-white p-5 pt-[max(2.5rem,env(safe-area-inset-top))] flex flex-col justify-end shadow-sm overflow-hidden" 
+          className={`relative bg-gradient-to-b from-[#5B0617] via-[#7A1F2B] to-[#7A1F2B] text-white p-5 ${
+            FESTIVE_CONFIG.enabled ? 'pt-[max(2.5rem,env(safe-area-inset-top))]' : 'pt-[max(2.75rem,env(safe-area-inset-top))]'
+          } flex flex-col justify-end shadow-sm overflow-hidden`}
           id="drawer-header-panel"
         >
           {/* Subtle background decorative shapes */}
+          <FestiveStringLights
+            variant="dark"
+            density="compact"
+            className="absolute inset-x-0 top-0 h-8 opacity-95"
+          />
           <div className="absolute top-0 right-0 w-36 h-36 bg-white/5 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none" />
           <div className="absolute bottom-0 left-0 w-24 h-24 bg-black/10 rounded-full blur-xl -ml-6 -mb-6 pointer-events-none" />
 
-          {/* Close button with minimum 44x44px target */}
+          {/* Close button with minimum 44x44px target, positioned cleanly below string lights */}
           <button
             onClick={safeClose}
             disabled={isLoggingOut}
-            className="absolute right-3 top-3 w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-black/15 hover:bg-white/20 active:scale-95 text-white/90 hover:text-white transition-all z-10 cursor-pointer border border-white/10 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`absolute right-3 ${
+              FESTIVE_CONFIG.enabled ? 'top-9' : 'top-3'
+            } w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-black/15 hover:bg-white/20 active:scale-95 text-white/90 hover:text-white transition-all z-10 cursor-pointer border border-white/10 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-50 disabled:cursor-not-allowed`}
             aria-label="Close navigation drawer"
             id="drawer-close-btn"
           >
             <X className="w-5 h-5" />
           </button>
+
+          {FESTIVE_CONFIG.enabled && (
+            <div className="relative z-10 flex items-center gap-2 min-h-[2.75rem] mb-2 pr-14">
+              <FestiveWreath tone="dark" className="w-6 h-6 shrink-0" />
+              <span className="text-[10px] font-semibold tracking-wider uppercase text-amber-200/95 truncate">
+                {FESTIVE_CONFIG.seasonName} · Peace &amp; Joy
+              </span>
+            </div>
+          )}
 
           {/* User Profile Card within Header */}
           <div 
@@ -472,7 +492,12 @@ const navSections: NavSection[] = [
             </button>
           )}
           
-          <div className="text-center pt-0.5">
+          <div className="text-center pt-0.5 space-y-0.5">
+            {FESTIVE_CONFIG.enabled && (
+              <p className="text-[10px] font-medium text-[#5B0617]/80">
+                {FESTIVE_CONFIG.seasonName} · Peace &amp; Joy
+              </p>
+            )}
             <Link 
               to="/" 
               onClick={(e) => {

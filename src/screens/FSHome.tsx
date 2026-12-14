@@ -9,6 +9,7 @@ import { Sparkles, BookOpen, ArrowRight, Users, Lock, UserPlus } from 'lucide-re
 import { useDevState } from '../dev/simulations/devState';
 import { OfflineBanner } from '../components/common/OfflineBanner';
 import { FSApplicationModal } from '../components/FSApplicationModal';
+import { FestiveCornerGarland, FestiveWreath } from '../components/festive';
 
 interface FSHomeProps {
   isOfflineSimulated?: boolean;
@@ -46,7 +47,7 @@ export const FSHome: React.FC<FSHomeProps> = ({
       {/* Welcome Banner Section */}
       <section className="text-center md:text-left flex flex-col items-center md:items-start gap-3 mt-2">
         <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#FEBE56]/20 text-[#805600] rounded-full border border-[#FEBE56]/40">
-          <Sparkles className="w-4 h-4 text-[#805600]" />
+          <FestiveWreath tone="light" className="w-4 h-4 shrink-0" />
           <span className="text-xs font-bold uppercase tracking-wider">WELCOME TO YOUR JOURNEY</span>
         </div>
         
@@ -60,8 +61,13 @@ export const FSHome: React.FC<FSHomeProps> = ({
       </section>
 
       {/* Application On-Ramp Banner */}
-      <div className="bg-linear-to-r from-[#FAF8F5] to-amber-50/40 border border-amber-200/80 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-        <div className="space-y-1">
+      <div className="relative overflow-hidden bg-linear-to-r from-[#FAF8F5] to-amber-50/40 border border-amber-200/80 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+        <FestiveCornerGarland
+          variant="light"
+          position="top-right"
+          className="absolute top-1 right-1 w-20 h-15 opacity-85"
+        />
+        <div className="relative z-10 space-y-1">
           <div className="flex items-center gap-2 text-[#805600] text-xs font-extrabold uppercase tracking-wider">
             <UserPlus className="w-4 h-4" />
             <span>Admissions Open</span>

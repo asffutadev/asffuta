@@ -17,6 +17,12 @@ import { bibleService } from '../services/bible/bible.service';
 import { BibleBookDetail, BibleVersion } from '../types';
 import { buildBibleRoute } from '../config/bible.config';
 import { useDevState } from '../dev/simulations/devState';
+import { FESTIVE_CONFIG } from '../config/festive.config';
+import {
+  FestiveCornerGarland,
+  FestiveStarMotif,
+  FestiveWreath,
+} from '../components/festive';
 
 interface BibleHomeProps {
   isOfflineSimulated: boolean;
@@ -133,6 +139,39 @@ export default function BibleHome({
         </div>
       )}
 
+      {/* Christmas Scripture Accent Card */}
+      {FESTIVE_CONFIG.enabled && (
+        <div
+          id="bible-festive-banner"
+          className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#5B0617] to-[#7A1F2B] text-white p-4 sm:p-5 sm:pr-20 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <FestiveCornerGarland
+            variant="dark"
+            position="top-right"
+            className="absolute top-0.5 right-0.5 w-16 h-12 opacity-90"
+          />
+          <div className="relative z-10 flex items-center gap-3 min-w-0 pr-14 sm:pr-0">
+            <FestiveWreath tone="dark" className="w-8 h-8 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-amber-200 flex items-center gap-1.5">
+                <FestiveStarMotif className="w-3 h-3 text-amber-300 shrink-0" twinkle />
+                <span>{FESTIVE_CONFIG.seasonName} · John 1:14</span>
+              </p>
+              <p className="font-serif italic text-sm text-white/95 truncate sm:whitespace-normal">
+                &ldquo;And the Word was made flesh, and dwelt among us.&rdquo;
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate(buildBibleRoute('john', 1))}
+            className="relative z-10 min-h-[40px] px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold text-amber-100 border border-white/15 transition-colors whitespace-nowrap self-start sm:self-auto shrink-0 cursor-pointer"
+          >
+            Read John 1
+          </button>
+        </div>
+      )}
+
       {/* Primary Version Settings Selector banner */}
       <div className="bg-white border border-[#E4E4E7] p-4 rounded-xl flex flex-col xs:flex-row xs:items-center justify-between gap-3.5 shadow-2xs">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -188,6 +227,7 @@ export default function BibleHome({
                   <h4 className="text-xs font-bold text-[var(--color-text-primary)] uppercase tracking-wider flex items-center gap-1.5">
                     <span className="w-2 h-2 bg-[var(--color-primary)] rounded-full"></span>
                     <span>Old Testament</span>
+                    <FestiveStarMotif className="w-3 h-3 text-[#B99A68] shrink-0" />
                   </h4>
                   <span className="text-[10px] font-semibold text-[var(--color-text-secondary)]">
                     {oldTestamentBooks.length} Books
@@ -227,6 +267,7 @@ export default function BibleHome({
                   <h4 className="text-xs font-bold text-[var(--color-text-primary)] uppercase tracking-wider flex items-center gap-1.5">
                     <span className="w-2 h-2 bg-[var(--color-primary)] rounded-full"></span>
                     <span>New Testament</span>
+                    <FestiveStarMotif className="w-3 h-3 text-[#B99A68] shrink-0" />
                   </h4>
                   <span className="text-[10px] font-semibold text-[var(--color-text-secondary)]">
                     {newTestamentBooks.length} Books

@@ -12,8 +12,14 @@ import { apiClient } from '../api/client';
 function isHymnFallbackError(err: any): boolean {
   if (!err) return false;
   if (err.statusCode === 404 || err.statusCode === 401) return true;
-  if (err.code === 'NO_SESSION' || err.code === 'UNAUTHENTICATED') return true;
-  if (err.code === 'NETWORK_ERROR' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+  if (err.code === 'NO_SESSION' || err.code === 'UNAUTHENTICATED' || err.code === 'NON_JSON_RESPONSE') {
+    return true;
+  }
+  if (
+    err.code === 'NETWORK_ERROR' &&
+    ((typeof navigator !== 'undefined' && navigator.onLine === false) ||
+      (typeof err.message === 'string' && /not valid JSON|Unexpected token '<'/i.test(err.message)))
+  ) {
     return true;
   }
   return false;
@@ -234,6 +240,9 @@ export const hymnsService = {
    * Get adjacent (previous and next) hymns in sequential order.
    */
   async getAdjacentHymns(currentIdOrNumber: string | number): Promise<{ prev: HymnItem | null; next: HymnItem | null }> {
+    if (currentIdOrNumber === undefined || currentIdOrNumber === null) {
+      return { prev: null, next: null };
+    }
     const hymns = await this.getHymns();
     const sorted = [...hymns].sort((a, b) => a.number - b.number);
 
@@ -241,7 +250,8 @@ export const hymnsService = {
     if (typeof currentIdOrNumber === 'number') {
       currentIndex = sorted.findIndex(h => h.number === currentIdOrNumber);
     } else {
-      const clean = currentIdOrNumber.trim().toLowerCase();
+      const clean = String(currentIdOrNumber).trim().toLowerCase();
+      if (!clean) return { prev: null, next: null };
       currentIndex = sorted.findIndex(h => h.id.toLowerCase() === clean || h.number.toString() === clean);
     }
 

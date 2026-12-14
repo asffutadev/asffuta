@@ -8,6 +8,7 @@ import { isAuthorizedAdminRole, normalizeAdminRole, resolveUserAdminRoles } from
 import { APP_CONFIG } from '../../config/app.config';
 import { API_CONFIG } from '../../config/api.config';
 import { getDepartmentName, findDepartmentIdByName } from '../../config/departments.config';
+import { getStoredPreferredGreetingName } from '../../utils/memberGreeting';
 
 export interface RegisterPayload {
   name: string;
@@ -105,7 +106,28 @@ class AuthService {
 
     const departmentId = rawUser?.departmentId || (rawUser?.department ? findDepartmentIdByName(rawUser.department) : '');
     const departmentName = rawUser?.department || (departmentId ? getDepartmentName(departmentId) : '');
-    const gender = (rawUser?.gender === 'Male' || rawUser?.gender === 'Female') ? rawUser.gender : null;
+    const rawGender = typeof rawUser?.gender === 'string' ? rawUser.gender.trim().toLowerCase() : '';
+    const gender: 'Male' | 'Female' | null =
+      rawGender === 'male' ? 'Male' : rawGender === 'female' ? 'Female' : null;
+
+    const resolvedId = rawUser?.id || `usr_${Date.now()}`;
+    const firstName =
+      typeof (rawUser?.firstName ?? rawUser?.first_name ?? rawUser?.givenName ?? rawUser?.given_name) === 'string'
+        ? (rawUser?.firstName ?? rawUser?.first_name ?? rawUser?.givenName ?? rawUser?.given_name).trim() || undefined
+        : undefined;
+    const lastName =
+      typeof (rawUser?.lastName ?? rawUser?.last_name ?? rawUser?.surname ?? rawUser?.familyName ?? rawUser?.family_name) === 'string'
+        ? (rawUser?.lastName ?? rawUser?.last_name ?? rawUser?.surname ?? rawUser?.familyName ?? rawUser?.family_name).trim() || undefined
+        : undefined;
+    const rawPreferred =
+      typeof (rawUser?.preferredName ?? rawUser?.preferred_name) === 'string'
+        ? (rawUser?.preferredName ?? rawUser?.preferred_name).trim()
+        : '';
+    const preferredName = rawPreferred || getStoredPreferredGreetingName(resolvedId) || undefined;
+    const honorific =
+      typeof (rawUser?.honorific ?? rawUser?.title ?? rawUser?.salutation) === 'string'
+        ? (rawUser?.honorific ?? rawUser?.title ?? rawUser?.salutation).trim() || undefined
+        : undefined;
 
     const createdAt =
       typeof rawUser?.createdAt === 'string' && rawUser.createdAt.trim()
@@ -115,8 +137,12 @@ class AuthService {
         : undefined;
 
     return {
-      id: rawUser?.id || `usr_${Date.now()}`,
+      id: resolvedId,
       name: rawUser?.name || '',
+      firstName,
+      lastName,
+      preferredName,
+      honorific,
       email: rawUser?.email || '',
       departmentId: departmentId || undefined,
       department: departmentName,
@@ -609,6 +635,11 @@ class AuthService {
           const cached = this.getCurrentUser();
           const mergedRawUser = {
             ...rawUser,
+            gender: rawUser?.gender ?? cached?.gender,
+            firstName: rawUser?.firstName ?? rawUser?.first_name ?? cached?.firstName,
+            lastName: rawUser?.lastName ?? rawUser?.last_name ?? cached?.lastName,
+            preferredName: rawUser?.preferredName ?? rawUser?.preferred_name ?? cached?.preferredName,
+            honorific: rawUser?.honorific ?? rawUser?.title ?? cached?.honorific,
             roles: Array.isArray(rawUser?.roles) ? rawUser.roles : (cached?.roles || ['Member']),
             dashboards: rawUser?.dashboards ?? cached?.dashboards,
             executiveOffices: rawUser?.executiveOffices ?? cached?.executiveOffices,
@@ -655,7 +686,14 @@ class AuthService {
    * Note: Subgroup cannot be modified via self profile updates. Subgroup is managed via PATCH /api/members/:id/subgroup.
    */
   async updateProfile(profile: Partial<UserProfile>): Promise<UserProfile> {
-    const { subgroup, ...allowedFields } = profile as any;
+    const {
+      subgroup,
+      preferredName: _preferredName,
+      firstName: _firstName,
+      lastName: _lastName,
+      honorific: _honorific,
+      ...allowedFields
+    } = profile as any;
 
     if (!APP_CONFIG.features.useMockServices) {
       const response = await fetch(`${API_CONFIG.baseUrl}/users/profile`, {
@@ -685,6 +723,11 @@ class AuthService {
       const cached = this.getCurrentUser();
       const mergedRawUser = {
         ...rawUser,
+        gender: rawUser?.gender ?? cached?.gender,
+        firstName: rawUser?.firstName ?? rawUser?.first_name ?? cached?.firstName,
+        lastName: rawUser?.lastName ?? rawUser?.last_name ?? cached?.lastName,
+        preferredName: rawUser?.preferredName ?? rawUser?.preferred_name ?? profile.preferredName ?? cached?.preferredName,
+        honorific: rawUser?.honorific ?? rawUser?.title ?? cached?.honorific,
         roles: Array.isArray(rawUser?.roles) ? rawUser.roles : (cached?.roles || ['Member']),
         dashboards: rawUser?.dashboards ?? cached?.dashboards,
         executiveOffices: rawUser?.executiveOffices ?? cached?.executiveOffices,

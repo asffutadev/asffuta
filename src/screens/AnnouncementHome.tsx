@@ -19,6 +19,7 @@ import AnnouncementCard from '../components/AnnouncementCard';
 import AnnouncementEmpty from '../components/AnnouncementEmpty';
 import { useDevState } from '../dev/simulations/devState';
 import { LoadingState } from '../components/common/LoadingState';
+import { FestiveCornerGarland, FestiveWreath } from '../components/festive';
 
 interface AnnouncementHomeProps {
   isOfflineSimulated: boolean;
@@ -163,16 +164,24 @@ export default function AnnouncementHome({
       )}
 
       {/* Channel Header */}
-      <div className="announcement-header bg-[var(--color-surface)] border border-[var(--color-border)] p-5 rounded-2xl shadow-2xs">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-3">
+      <div className="announcement-header relative overflow-hidden bg-[var(--color-surface)] border border-[var(--color-border)] p-5 sm:pr-20 rounded-2xl shadow-2xs">
+        <FestiveCornerGarland
+          variant="light"
+          position="top-right"
+          className="absolute top-0.5 right-0.5 w-16 h-12 opacity-85"
+        />
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-3 pr-14 sm:pr-0">
             <div className="bg-[var(--color-primary-tint)] p-3 rounded-2xl text-[var(--color-primary)] border border-amber-200/50 shrink-0">
               <Megaphone className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold font-serif text-[var(--color-text-primary)]">
-                Fellowship Notices
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl sm:text-2xl font-bold font-serif text-[var(--color-text-primary)]">
+                  Fellowship Notices
+                </h1>
+                <FestiveWreath tone="light" className="w-5 h-5 shrink-0" />
+              </div>
               <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
                 Publicity &amp; Media Committee • Anglican Students&apos; Fellowship FUTA
               </p>

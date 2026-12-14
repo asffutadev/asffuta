@@ -440,6 +440,43 @@ describe('Auth Service', () => {
       expect(localStorage.getItem(APP_CONFIG.storageKeys.userSession)).not.toBeNull();
       expect(authService.getCurrentUser()?.id).toBe('usr_cached_offline');
     });
+
+    it('should extract firstName/lastName/preferredName and preserve cached gender across getProfile()', async () => {
+      localStorage.setItem(
+        APP_CONFIG.storageKeys.userSession,
+        JSON.stringify({
+          id: 'usr_gender_keep',
+          name: 'Afolabi Temiloluwa',
+          gender: 'Male',
+          email: 'temi@futa.edu.ng',
+          department: 'Computer Science',
+          academicLevel: '400 Level',
+          roles: ['Member'],
+        })
+      );
+
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            id: 'usr_gender_keep',
+            name: 'Afolabi Temiloluwa',
+            firstName: 'Temiloluwa',
+            lastName: 'Afolabi',
+            email: 'temi@futa.edu.ng',
+            department: 'Computer Science',
+            academicLevel: '400 Level',
+            roles: ['Member'],
+          },
+        }),
+      } as Response);
+
+      const profile = await authService.getProfile();
+      expect(profile?.gender).toBe('Male');
+      expect(profile?.firstName).toBe('Temiloluwa');
+      expect(profile?.lastName).toBe('Afolabi');
+    });
   });
 
   describe('logout - Authoritative Session Invalidation Synchronization', () => {

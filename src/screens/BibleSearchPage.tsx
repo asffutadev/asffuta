@@ -21,6 +21,11 @@ import { BibleSearchResult } from '../types';
 import { buildBibleRoute } from '../config/bible.config';
 import BibleReferenceOverlay from '../components/BibleReferenceOverlay';
 import BibleReferenceLink from '../components/bible/BibleReferenceLink';
+import {
+  FestiveCornerGarland,
+  FestiveStarMotif,
+  FestiveWreath,
+} from '../components/festive';
 
 interface BibleSearchPageProps {
   activeVersionId: string;
@@ -129,7 +134,7 @@ export default function BibleSearchPage({ activeVersionId }: BibleSearchPageProp
     <div className="bible-page select-none space-y-6 max-w-2xl mx-auto px-4 py-3" id="bible-search-screen">
       
       {/* Navigation Header */}
-      <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4E7] pb-3">
         <button
           onClick={() => navigate('/bible')}
           className="flex items-center gap-1.5 text-xs font-semibold text-[#52525B] hover:text-[#7A1F2B] transition-colors py-1 cursor-pointer"
@@ -139,8 +144,9 @@ export default function BibleSearchPage({ activeVersionId }: BibleSearchPageProp
           <span>Back to Scripture Home</span>
         </button>
 
-        <h1 className="text-sm font-bold uppercase tracking-wider text-[#18181B]">
-          Search Bible
+        <h1 className="inline-flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-[#18181B]">
+          <FestiveStarMotif className="w-3.5 h-3.5 text-[#B99A68] shrink-0" twinkle />
+          <span>Search Bible</span>
         </h1>
       </div>
 
@@ -258,11 +264,19 @@ export default function BibleSearchPage({ activeVersionId }: BibleSearchPageProp
           </div>
 
           {/* Reference Overlay Tester Panel */}
-          <div className="bg-[#FAF8F5] border border-[#E4E4E7] rounded-xl p-4 space-y-3 mt-6 shadow-2xs" id="bible-overlay-tester-section">
-            <div className="flex gap-2.5 text-[#18181B]">
+          <div className="relative overflow-hidden bg-[#FAF8F5] border border-[#E4E4E7] rounded-xl p-4 space-y-3 mt-6 shadow-2xs" id="bible-overlay-tester-section">
+            <FestiveCornerGarland
+              variant="light"
+              position="top-right"
+              className="absolute top-1 right-1 w-16 h-12 opacity-80"
+            />
+            <div className="relative z-10 flex gap-2.5 text-[#18181B] pr-12">
               <BookMarked className="w-5 h-5 text-[#7A1F2B] shrink-0 mt-0.5" />
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[#7A1F2B]">Direct Reference Links</h4>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#7A1F2B] inline-flex items-center gap-1.5">
+                  <span>Direct Reference Links</span>
+                  <FestiveWreath tone="light" className="w-4 h-4 shrink-0" />
+                </h4>
                 <p className="text-xs mt-1 text-[#52525B] leading-relaxed">
                   Tap a scripture reference below to navigate directly to Holy Bible reader.
                 </p>

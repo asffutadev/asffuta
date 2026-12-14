@@ -20,6 +20,13 @@ import { DEFAULT_WEBSITE_COPY } from '../../../services/websiteCopy/websiteCopy.
 import { HeroSectionCopy } from '../../../types/websiteCopy';
 import { MediaAsset } from '../../../types/media';
 import {
+  FestiveChristmasTree,
+  FestiveGiftCluster,
+  FestiveHangingOrnaments,
+  FestiveSnowfall,
+  FestiveStringLights,
+} from '../../../components/festive';
+import {
   HERO_BACKGROUND_CROSSFADE_S,
   HERO_BADGE_FONT_FAMILY,
   HERO_DEFAULT_IMAGE_ALT,
@@ -574,6 +581,58 @@ export default function LivingTypographicHero({
             />
           </motion.div>
         </div>
+
+        {/* Seasonal Festive Atmospheric & Illustrated Scene Layers (strictly decorative, pointer-events-none) */}
+        <FestiveSnowfall intensity="subtle" className="absolute inset-0 z-[5]" />
+        <FestiveStringLights
+          variant="dark"
+          density="compact"
+          className="md:hidden absolute inset-x-0 top-0 h-9 z-[15] opacity-95"
+        />
+        <FestiveStringLights
+          variant="dark"
+          density="full"
+          className="hidden md:block absolute inset-x-0 top-0 h-12 z-[15] opacity-95"
+        />
+        <FestiveHangingOrnaments
+          position="top-left"
+          variant="dark"
+          className="sm:hidden absolute top-1 left-0.5 w-14 h-18 z-[14] opacity-90"
+        />
+        <FestiveHangingOrnaments
+          position="top-right"
+          variant="dark"
+          className="sm:hidden absolute top-1 right-0.5 w-14 h-18 z-[14] opacity-90"
+        />
+        <FestiveHangingOrnaments
+          position="top-left"
+          variant="dark"
+          className="hidden sm:block absolute top-1 left-2 lg:left-6 w-24 h-28 lg:w-28 lg:h-32 z-[15] opacity-95"
+        />
+        <FestiveHangingOrnaments
+          position="top-right"
+          variant="dark"
+          className="hidden sm:block absolute top-1 right-2 lg:right-6 w-24 h-28 lg:w-28 lg:h-32 z-[15] opacity-95"
+        />
+        {/* Illustrated Christmas Tree + Gift Boxes framing bottom corners clear of center lockup & controls */}
+        <FestiveChristmasTree
+          variant="compact"
+          tone="dark"
+          className="sm:hidden absolute bottom-12 left-1.5 w-[72px] h-[88px] z-[8] opacity-92"
+        />
+        <FestiveGiftCluster
+          tone="dark"
+          className="sm:hidden absolute bottom-12 right-1.5 w-[72px] h-[50px] z-[8] opacity-92"
+        />
+        <FestiveChristmasTree
+          variant="scene"
+          tone="dark"
+          className="hidden md:block absolute bottom-12 lg:bottom-14 left-3 lg:left-8 xl:left-12 w-32 h-40 lg:w-44 lg:h-52 xl:w-48 xl:h-56 z-[8] opacity-95"
+        />
+        <FestiveGiftCluster
+          tone="dark"
+          className="hidden md:block absolute bottom-14 lg:bottom-16 right-4 lg:right-10 xl:right-14 w-28 h-20 lg:w-36 lg:h-26 xl:w-40 xl:h-28 z-[8] opacity-95"
+        />
 
         {/* Tablet/desktop top balance spacer */}
         <div aria-hidden="true" className="hidden sm:block h-1 shrink-0" />

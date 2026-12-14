@@ -19,15 +19,15 @@ export default function HymnSearchBar({
   value,
   onChange,
   onClear,
-  placeholder = 'Search by number (e.g. 201), title, or lyric line...',
+  placeholder = 'Search number, title, or lyrics...',
   autoFocus = false,
   className = '',
 }: HymnSearchBarProps) {
   return (
     <div className={`relative ${className}`} id="hymn-search-bar-wrapper">
       <div className="hymn-search relative flex items-center">
-        <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-[var(--color-text-secondary)] pointer-events-none">
-          <Search className="w-4 h-4 text-[var(--color-primary)]" />
+        <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-[var(--color-primary)] pointer-events-none">
+          <Search className="w-4 h-4" />
         </span>
 
         <input
@@ -36,7 +36,8 @@ export default function HymnSearchBar({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoFocus={autoFocus}
-          className="hymn-search-input pl-10 pr-10 w-full"
+          aria-label="Search hymns"
+          className="hymn-search-input pl-11 pr-11 w-full rounded-full placeholder:text-[var(--color-text-light)]"
           id="hymn-search-input"
         />
 
@@ -44,7 +45,7 @@ export default function HymnSearchBar({
           <button
             type="button"
             onClick={onClear}
-            className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors cursor-pointer"
+            className="absolute inset-y-0 right-0 pr-3.5 min-w-[44px] flex items-center justify-end text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors cursor-pointer"
             aria-label="Clear hymn search"
             id="clear-hymn-search-btn"
           >

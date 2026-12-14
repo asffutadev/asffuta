@@ -62,6 +62,7 @@
   --radius-panel: 16px;
   --radius-modal: 18px;
   --radius-input: 8px;
+  --radius-pill: 9999px;
   --radius-full: 9999px;
 
   /* Standardized Spacing Scale Tokens */
@@ -1259,11 +1260,17 @@ body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  max-width: 44rem; /* 700px readable width constraint */
+  max-width: 52rem;
   margin-left: auto;
   margin-right: auto;
   width: 100%;
-  padding: 1.25rem;
+  padding: 1rem 1rem 5.5rem;
+}
+
+@media (min-width: 640px) {
+  .hymn-page {
+    padding: 1.5rem 1.5rem 3.5rem;
+  }
 }
 
 /* Page Header Title Section */
@@ -1282,14 +1289,15 @@ body {
 
 .hymn-search-input {
   width: 100%;
-  padding: 0.75rem 1rem 0.75rem 2.75rem;
+  min-height: 46px;
+  padding: 0.75rem 2.75rem 0.75rem 2.75rem;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+  border-radius: 9999px;
   font-family: var(--font-ui);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   color: var(--color-text-primary);
-  box-shadow: 0 1px 3px rgba(43, 38, 34, 0.04);
+  box-shadow: 0 1px 4px rgba(43, 38, 34, 0.04);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -1304,7 +1312,7 @@ body {
 .hymn-results {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.625rem;
 }
 
 .hymn-card,
@@ -1314,32 +1322,29 @@ body {
   justify-content: space-between;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  padding: 1rem 1.25rem;
+  border-radius: 1.25rem;
+  padding: 0.875rem 1rem;
   cursor: pointer;
-  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   box-shadow: 0 1px 2px rgba(43, 38, 34, 0.03);
 }
 
 .hymn-card:hover,
 .hymn-result:hover {
-  border-color: var(--color-primary);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(122, 31, 43, 0.05);
+  border-color: rgba(91, 6, 23, 0.35);
+  box-shadow: 0 4px 14px rgba(91, 6, 23, 0.06);
 }
 
 .hymn-card:active,
 .hymn-result:active {
-  transform: scale(0.985);
+  transform: scale(0.99);
 }
 
 /* Hymn Reader Workspace & Typography */
 .hymn-reader {
-  font-family: var(--font-reading, 'Lora', serif);
-  font-size: 1.1rem;
-  line-height: 1.8;
+  font-family: var(--font-reading, "Source Serif 4", serif);
   color: var(--color-text-primary);
-  max-width: 42rem; /* ~670px optimal reading width */
+  max-width: 40rem;
   margin-left: auto;
   margin-right: auto;
   width: 100%;
@@ -1349,60 +1354,49 @@ body {
   text-align: center;
   margin-bottom: 2rem;
   padding-bottom: 1.5rem;
-  border-bottom: 1px dashed var(--color-border);
+  border-bottom: 1px solid var(--color-border);
 }
 
-/* Hymn Number Pill Badge */
+/* Hymn Number Label */
 .hymn-number {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.25rem 0.75rem;
-  background-color: var(--color-primary-tint);
-  color: var(--color-primary);
-  border: 1px solid rgba(122, 31, 43, 0.2);
-  border-radius: var(--radius-pill);
   font-family: var(--font-ui);
-  font-weight: 800;
-  font-size: 0.875rem;
+  font-weight: 700;
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-primary);
 }
 
 /* Hymn Main Title Header */
 .hymn-title {
-  font-family: var(--font-reading, 'Lora', serif);
+  font-family: var(--font-reading, "Source Serif 4", serif);
   font-weight: 700;
-  font-size: 1.75rem;
-  line-height: 1.3;
-  color: var(--color-primary);
+  line-height: 1.25;
+  color: var(--color-text-primary);
 }
 
 /* Stanzas / Verses Formatting */
 .hymn-stanza,
 .hymn-verse {
-  margin-bottom: 2rem;
-  padding-left: 1.5rem;
   position: relative;
 }
 
 .hymn-stanza-number {
-  position: absolute;
-  left: 0;
-  top: 0;
-  font-family: var(--font-ui);
-  font-weight: 800;
-  font-size: 0.85rem;
+  font-family: var(--font-reading, "Source Serif 4", serif);
+  font-weight: 600;
   color: var(--color-primary);
   user-select: none;
 }
 
 /* Chorus / Refrain Block */
 .hymn-chorus {
-  margin-bottom: 2rem;
-  padding: 1.25rem 1.5rem;
-  background-color: #FAF8F5;
-  border-left: 3px solid var(--color-primary);
-  border-radius: 0 12px 12px 0;
-  font-style: italic;
+  padding: 1.25rem 1.375rem;
+  background-color: var(--color-surface-warm);
+  border: 1px solid var(--color-border);
+  border-radius: 1.25rem;
 }
 
 /* Bookmark Pill Button */
@@ -2418,4 +2412,145 @@ textarea:focus-visible,
   }
 }
 
+/* ==================================================
+   ASF FUTA FESTIVE SEASON ANIMATIONS (SEASONAL)
+   Isolated keyframes and helpers for Christmas accents.
+   ================================================== */
 
+@keyframes festiveBulbPulseA {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.07);
+  }
+}
+
+@keyframes festiveBulbPulseB {
+  0% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0.68;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes festivePendulumSway {
+  0% {
+    transform: rotate(-3deg);
+  }
+  100% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes festiveBellSwing {
+  0% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+  100% {
+    transform: rotate(-2deg);
+  }
+}
+
+@keyframes festiveStarTwinkle {
+  0% {
+    opacity: 0.5;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes festiveGentleFloat {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+@keyframes festiveSnowDrift {
+  0% {
+    transform: translate3d(0, -16px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--festive-snow-opacity, 0.55);
+  }
+  85% {
+    opacity: var(--festive-snow-opacity, 0.48);
+  }
+  100% {
+    transform: translate3d(var(--festive-snow-drift-x, 20px), 440px, 0) rotate(var(--festive-snow-rot, 120deg));
+    opacity: 0;
+  }
+}
+
+.festive-anim-bulb-a {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: festiveBulbPulseA 2.8s ease-in-out infinite alternate;
+}
+
+.festive-anim-bulb-b {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: festiveBulbPulseB 3.4s ease-in-out infinite alternate;
+}
+
+.festive-anim-sway {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: festivePendulumSway 5.2s ease-in-out infinite alternate;
+}
+
+.festive-anim-bell {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: festiveBellSwing 4.8s ease-in-out infinite alternate;
+}
+
+.festive-anim-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: festiveStarTwinkle 3s ease-in-out infinite alternate;
+}
+
+.festive-anim-float {
+  animation: festiveGentleFloat 4.2s ease-in-out infinite alternate;
+}
+
+.festive-anim-snow {
+  will-change: transform, opacity;
+  animation: festiveSnowDrift var(--festive-snow-duration, 15s) linear var(--festive-snow-delay, 0s) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festive-anim-bulb-a,
+  .festive-anim-bulb-b,
+  .festive-anim-sway,
+  .festive-anim-bell,
+  .festive-anim-twinkle,
+  .festive-anim-float {
+    animation: none !important;
+    transform: none !important;
+    opacity: 0.94 !important;
+  }
+
+  .festive-snow-layer,
+  .festive-anim-snow {
+    display: none !important;
+    animation: none !important;
+  }
+}

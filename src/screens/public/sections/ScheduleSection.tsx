@@ -12,6 +12,13 @@ import { formatEventDate, formatEventTime } from '../../../utils/eventDate';
 import { useMediaPlacements } from '../../../hooks/useMediaPlacement';
 import { ImageWithFallback } from '../../../components/common/ImageWithFallback';
 import { MediaAsset } from '../../../types/media';
+import {
+  FestiveBellsAndSprig,
+  FestiveCornerGarland,
+  FestiveGiftCluster,
+  FestiveStarMotif,
+  FestiveStringLights,
+} from '../../../components/festive';
 
 export interface ScheduleSectionProps {
   thisWeekBackgroundImage?: string;
@@ -236,9 +243,12 @@ export default function ScheduleSection({
               02 · OUR RHYTHM
             </p>
           </div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#77716D]">
-            Weekly Gatherings · FUTA Campus
-          </p>
+          <div className="flex items-center gap-2">
+            <FestiveStarMotif className="w-3 h-3 text-[#B99A68] shrink-0" twinkle />
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#77716D]">
+              Weekly Gatherings · FUTA Campus
+            </p>
+          </div>
         </div>
 
         {/* Asymmetrical Editorial Grid */}
@@ -260,9 +270,10 @@ export default function ScheduleSection({
                 A Week at ASF
               </h2>
 
-              <div className="flex items-center gap-2" aria-hidden="true">
+              <div className="flex items-center gap-2.5" aria-hidden="true">
                 <span className="h-[2px] w-12 bg-[#5B0617]" />
                 <span className="h-[2px] w-4 bg-[#B99A68]" />
+                <FestiveBellsAndSprig variant="twin-bells" tone="light" className="w-7 h-6 shrink-0" />
               </div>
 
               <p className="font-body-reading text-[16px] sm:text-[18px] text-[#242326]/85 leading-[1.65] max-w-[54ch]">
@@ -480,7 +491,21 @@ export default function ScheduleSection({
             transition={{ duration: 0.48, delay: 0.05, ease: CONCEPT_A_EASE }}
             className="lg:col-span-5 lg:sticky lg:top-24"
           >
-            <div className="rounded-[4px] overflow-hidden border border-[#430411] bg-[#430411] text-[#FFFFFF]">
+            <div className="relative rounded-[4px] overflow-hidden border border-[#430411] bg-[#430411] text-[#FFFFFF]">
+              <FestiveStringLights
+                variant="dark"
+                density="compact"
+                className="absolute inset-x-0 top-0 h-8 z-20 opacity-95"
+              />
+              <FestiveCornerGarland
+                variant="dark"
+                position="top-right"
+                className="absolute top-2 right-1.5 w-24 h-20 z-20 opacity-95"
+              />
+              <FestiveGiftCluster
+                tone="dark"
+                className="absolute bottom-2 right-3 w-16 h-11 sm:w-22 sm:h-15 z-20 opacity-90"
+              />
               {/* Dedicated Photography Frame */}
               {activeBackgroundImage ? (
                 <div
@@ -529,6 +554,7 @@ export default function ScheduleSection({
               <div className="px-6 py-7 sm:px-8 sm:py-8 flex flex-col gap-6">
                 <div className="flex items-center gap-3">
                   <span className="h-px w-5 bg-[#B99A68]" aria-hidden="true" />
+                  <FestiveStarMotif className="w-3 h-3 text-[#D4AF37] shrink-0" twinkle />
                   <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#B99A68]">
                     This Week at ASF
                   </span>
@@ -604,7 +630,7 @@ export default function ScheduleSection({
                       )}
                     </div>
 
-                    <div className="pt-5 border-t border-[#FFFFFF]/15">
+                    <div className="pt-5 border-t border-[#FFFFFF]/15 pr-18 sm:pr-24">
                       <a
                         href="/events"
                         data-testid="schedule-events-link"
@@ -669,7 +695,7 @@ export default function ScheduleSection({
                       </p>
                     </div>
 
-                    <div className="pt-5 border-t border-[#FFFFFF]/15">
+                    <div className="pt-5 border-t border-[#FFFFFF]/15 pr-18 sm:pr-24">
                       <a
                         href="#life"
                         onClick={handleLifeLinkClick}

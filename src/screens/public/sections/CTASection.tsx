@@ -10,6 +10,14 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useWebsiteCopy } from '../../../hooks/useWebsiteCopy';
 import { DEFAULT_WEBSITE_COPY } from '../../../services/websiteCopy/websiteCopy.service';
 import { CtaSectionCopy } from '../../../types/websiteCopy';
+import {
+  FestiveBellsAndSprig,
+  FestiveChristmasTree,
+  FestiveGiftCluster,
+  FestiveHangingOrnaments,
+  FestiveSnowfall,
+  FestiveStringLights,
+} from '../../../components/festive';
 
 interface CTASectionProps {
   ctaContent?: CtaSectionCopy;
@@ -77,10 +85,61 @@ export default function CTASection({ ctaContent }: CTASectionProps = {}) {
       id="cta"
       data-section-id="cta"
       aria-labelledby="cta-heading"
-      className="scroll-mt-20 bg-[#430411] text-[#FFFFFF] py-20 sm:py-24 lg:py-32 relative overflow-x-clip border-t border-[#5B0617]"
+      className="scroll-mt-20 bg-[#430411] text-[#FFFFFF] pt-20 pb-28 sm:py-24 lg:py-32 relative overflow-x-clip border-t border-[#5B0617]"
     >
       {/* Subtle architectural inset rule */}
       <div className="pointer-events-none absolute inset-4 sm:inset-8 border border-[#B99A68]/15 rounded-[2px] z-0" aria-hidden="true" />
+
+      {/* Festive seasonal stage framing */}
+      <FestiveSnowfall intensity="subtle" className="absolute inset-0 z-[1]" />
+      <FestiveStringLights
+        variant="dark"
+        density="compact"
+        className="md:hidden absolute inset-x-0 top-0 h-9 z-[5] opacity-95"
+      />
+      <FestiveStringLights
+        variant="dark"
+        density="full"
+        className="hidden md:block absolute inset-x-0 top-0 h-12 z-[5] opacity-95"
+      />
+      <FestiveHangingOrnaments
+        position="top-left"
+        variant="dark"
+        className="md:hidden absolute top-2 left-1 w-14 h-18 z-[5] opacity-90"
+      />
+      <FestiveHangingOrnaments
+        position="top-right"
+        variant="dark"
+        className="md:hidden absolute top-2 right-1 w-14 h-18 z-[5] opacity-90"
+      />
+      <FestiveHangingOrnaments
+        position="top-left"
+        variant="dark"
+        className="hidden md:block absolute top-3 sm:top-6 left-4 sm:left-8 w-24 h-28 z-[5] opacity-95"
+      />
+      <FestiveHangingOrnaments
+        position="top-right"
+        variant="dark"
+        className="hidden md:block absolute top-3 sm:top-6 right-4 sm:right-8 w-24 h-28 z-[5] opacity-95"
+      />
+      <FestiveChristmasTree
+        variant="compact"
+        tone="dark"
+        className="lg:hidden absolute bottom-4 left-2.5 sm:left-6 w-[70px] h-[86px] sm:w-24 sm:h-28 z-[4] opacity-92"
+      />
+      <FestiveGiftCluster
+        tone="dark"
+        className="lg:hidden absolute bottom-5 right-2.5 sm:right-6 w-[68px] h-[48px] sm:w-24 sm:h-16 z-[4] opacity-92"
+      />
+      <FestiveChristmasTree
+        variant="scene"
+        tone="dark"
+        className="hidden lg:block absolute bottom-6 left-6 xl:left-14 w-44 h-52 z-[4] opacity-95"
+      />
+      <FestiveGiftCluster
+        tone="dark"
+        className="hidden lg:block absolute bottom-8 right-6 xl:right-14 w-40 h-28 z-[4] opacity-95"
+      />
 
       <div className="max-w-[1200px] mx-auto px-5 sm:px-8 lg:px-10 relative z-10">
         <motion.div
@@ -90,6 +149,13 @@ export default function CTASection({ ctaContent }: CTASectionProps = {}) {
           transition={{ duration: 0.48, ease: CONCEPT_A_EASE }}
           className="max-w-3xl mx-auto text-center flex flex-col items-center gap-8"
         >
+          {/* Seasonal Twin Golden Bells & Holly Accent */}
+          <FestiveBellsAndSprig
+            variant="twin-bells"
+            tone="dark"
+            className="w-20 h-16 sm:w-24 sm:h-20 -mb-2 opacity-95"
+          />
+
           {/* Editorial Register Line */}
           <div className="inline-flex items-center gap-3">
             <span className="h-px w-6 bg-[#B99A68]" aria-hidden="true" />
