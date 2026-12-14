@@ -13,6 +13,12 @@ import { VisitSectionCopy } from '../../../types/websiteCopy';
 import { useMediaPlacements } from '../../../hooks/useMediaPlacement';
 import { ImageWithFallback } from '../../../components/common/ImageWithFallback';
 import { MediaAsset } from '../../../types/media';
+import {
+  FestiveBellsAndSprig,
+  FestiveCornerGarland,
+  FestiveStarMotif,
+  FestiveWreath,
+} from '../../../components/festive';
 
 interface VisitSectionProps {
   visitContent?: VisitSectionCopy;
@@ -239,9 +245,12 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
               04 · YOUR FIRST VISIT
             </p>
           </div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#77716D]">
-            Come As You Are · FUTA Campus
-          </p>
+          <div className="flex items-center gap-2">
+            <FestiveStarMotif className="w-3 h-3 text-[#B99A68] shrink-0" twinkle />
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#77716D]">
+              Come As You Are · FUTA Campus
+            </p>
+          </div>
         </div>
 
         {/* Asymmetrical Editorial Grid */}
@@ -328,10 +337,11 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
               </div>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-2 flex items-center gap-2.5">
               <p className="font-body-reading text-[22px] sm:text-[24px] text-[#5B0617] italic">
                 Come as you are.
               </p>
+              <FestiveBellsAndSprig variant="candy-cane" tone="light" className="w-6 h-6 shrink-0" />
             </div>
           </motion.div>
 
@@ -348,6 +358,11 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
               data-testid="visit-practical-card"
               className="rounded-[4px] border border-[#D5CEC7] border-t-2 border-t-[#5B0617] bg-[#FFFFFF] p-7 sm:p-9 shadow-xs relative overflow-hidden"
             >
+              <FestiveCornerGarland
+                variant="light"
+                position="top-right"
+                className="absolute top-1.5 right-1.5 w-24 h-18 opacity-90"
+              />
 
               <div className="space-y-3 mb-8">
                 <div className="flex items-center gap-3">
@@ -355,6 +370,7 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
                   <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#5B0617]">
                     Gathering Details
                   </span>
+                  <FestiveWreath tone="light" className="w-6 h-6 shrink-0" />
                 </div>
 
                 {visitHeadline && (
@@ -440,8 +456,13 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
               <figure
                 data-testid="visit-photo-frame"
                 data-placement-key={VISIT_PLACEMENT_KEY}
-                className="rounded-[4px] overflow-hidden border border-[#D5CEC7] bg-[#F3E8EA]"
+                className="relative rounded-[4px] overflow-hidden border border-[#D5CEC7] bg-[#F3E8EA]"
               >
+                <FestiveCornerGarland
+                  variant="light"
+                  position="top-right"
+                  className="absolute top-1.5 right-1.5 w-20 h-15 z-10 opacity-90"
+                />
                 <div className="aspect-[16/10] w-full overflow-hidden">
                   <ImageWithFallback
                     src={optimizedImageUrl}
@@ -461,7 +482,7 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
                   <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#77716D]">
                     ASF FUTA · Welcome
                   </span>
-                  <span className="w-1.5 h-1.5 bg-[#5B0617] shrink-0" aria-hidden="true" />
+                  <FestiveStarMotif className="w-3.5 h-3.5 text-[#B99A68] shrink-0" twinkle />
                 </figcaption>
               </figure>
             ) : (
@@ -473,11 +494,18 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
                   className="pointer-events-none absolute inset-3 border border-[#B99A68]/35 rounded-[2px]"
                   aria-hidden="true"
                 />
-                <div className="relative z-10 flex items-center justify-between">
+                <div className="relative z-10 flex items-center justify-between gap-2">
                   <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[#5B0617] font-medium">
                     Church of Nigeria · Anglican Communion
                   </span>
-                  <AnglicanCrossMark className="w-4 h-4 text-[#B99A68] shrink-0" />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <FestiveBellsAndSprig
+                      variant="candy-cane"
+                      tone="light"
+                      className="w-7 h-7"
+                    />
+                    <AnglicanCrossMark className="w-4 h-4 text-[#B99A68] shrink-0" />
+                  </div>
                 </div>
                 <p className="relative z-10 font-body-reading italic text-[18px] text-[#430411] leading-[1.35]">
                   You are welcome to come and experience fellowship with us.
@@ -486,8 +514,9 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
                   <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#5E5854]">
                     FUTA Campus Community
                   </span>
-                  <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#5B0617] font-medium">
-                    All Are Welcome
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#5B0617] font-medium">
+                    <FestiveStarMotif className="w-3 h-3 text-[#B99A68] shrink-0" />
+                    <span>All Are Welcome</span>
                   </span>
                 </div>
               </div>
@@ -511,6 +540,7 @@ export default function VisitSection({ visitContent }: VisitSectionProps = {}) {
                 <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#5B0617] font-medium">
                   Visitor Guide
                 </span>
+                <FestiveWreath tone="light" className="w-5 h-5 shrink-0" />
               </div>
               <h3 className="font-body-reading font-semibold text-[26px] sm:text-[30px] text-[#242326] leading-[1.16] tracking-[-0.015em]">
                 Common questions before Sunday.

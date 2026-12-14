@@ -13,6 +13,12 @@ import { DEFAULT_WEBSITE_COPY } from '../../../services/websiteCopy/websiteCopy.
 import { LifeSectionCopy } from '../../../types/websiteCopy';
 import { useMediaPlacements } from '../../../hooks/useMediaPlacement';
 import { MediaAsset } from '../../../types/media';
+import {
+  FestiveBellsAndSprig,
+  FestiveCornerGarland,
+  FestiveStarMotif,
+  FestiveWreath,
+} from '../../../components/festive';
 
 interface LifeSectionProps {
   lifeContent?: LifeSectionCopy;
@@ -728,9 +734,12 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
               03 · LIFE TOGETHER
             </p>
           </div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#77716D]">
-            Everyday Fellowship · FUTA Campus
-          </p>
+          <div className="flex items-center gap-2">
+            <FestiveStarMotif className="w-3 h-3 text-[#B99A68] shrink-0" twinkle />
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#77716D]">
+              Everyday Fellowship · FUTA Campus
+            </p>
+          </div>
         </div>
 
         {/* Part One: Section Opening & Wide Documentary Anchor */}
@@ -808,12 +817,15 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-end mb-10 sm:mb-12">
             <div className="lg:col-span-6 space-y-3">
               {lifeAtAsfHeading && (
-                <h3
-                  data-testid="life-story-heading"
-                  className="font-body-reading font-semibold text-[30px] sm:text-[36px] lg:text-[40px] text-[#5B0617] leading-[1.12] tracking-[-0.02em]"
-                >
-                  {lifeAtAsfHeading}
-                </h3>
+                <div className="flex items-center gap-2.5">
+                  <h3
+                    data-testid="life-story-heading"
+                    className="font-body-reading font-semibold text-[30px] sm:text-[36px] lg:text-[40px] text-[#5B0617] leading-[1.12] tracking-[-0.02em]"
+                  >
+                    {lifeAtAsfHeading}
+                  </h3>
+                  <FestiveWreath tone="light" className="w-7 h-7 shrink-0" />
+                </div>
               )}
               {lifeAtAsfSubheading && (
                 <p className="font-sans text-[15px] sm:text-[17px] text-[#242326]/85 leading-[1.65] max-w-[52ch]">
@@ -865,11 +877,16 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
                   triggerRefs.current[2] = el;
                 }}
               />
-              <div className="bg-[#F3E8EA]/55 border-t border-b border-[#D5CEC7] px-5 py-5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#5B0617] mb-2">
+              <div className="relative overflow-hidden bg-[#F3E8EA]/55 border-t border-b border-[#D5CEC7] px-5 py-5">
+                <FestiveCornerGarland
+                  variant="light"
+                  position="top-right"
+                  className="absolute top-1 right-1 w-16 h-12 opacity-85"
+                />
+                <p className="relative z-10 font-mono text-[10px] uppercase tracking-[0.18em] text-[#5B0617] mb-2 pr-14">
                   Student Community
                 </p>
-                <p className="font-body-reading text-[15.5px] text-[#242326]/90 leading-[1.65]">
+                <p className="relative z-10 font-body-reading text-[15.5px] text-[#242326]/90 leading-[1.65]">
                   From lecture halls to shared campus walks, faith takes shape as students encourage one another in everyday life.
                 </p>
               </div>
@@ -912,8 +929,18 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
           </div>
 
           <div className="lg:col-span-5 flex">
-            <div className="w-full rounded-[4px] bg-[#430411] text-[#FFFFFF] p-7 sm:p-9 flex flex-col justify-between gap-8 border border-[#430411]">
-              <div className="space-y-4">
+            <div className="relative overflow-hidden w-full rounded-[4px] bg-[#430411] text-[#FFFFFF] p-7 sm:p-9 flex flex-col justify-between gap-8 border border-[#430411]">
+              <FestiveCornerGarland
+                variant="dark"
+                position="top-right"
+                className="absolute top-2 right-2 w-24 h-18 opacity-95"
+              />
+              <FestiveBellsAndSprig
+                variant="candy-cane"
+                tone="dark"
+                className="absolute bottom-3 right-3 w-14 h-14 opacity-90"
+              />
+              <div className="relative z-10 space-y-4">
                 <div className="flex items-center gap-3">
                   <span className="h-px w-5 bg-[#B99A68]" aria-hidden="true" />
                   <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#B99A68]">
@@ -930,7 +957,7 @@ export default function LifeSection({ lifeContent }: LifeSectionProps = {}) {
                 </p>
               </div>
 
-              <div className="pt-6 border-t border-[#FFFFFF]/15 flex items-center justify-between gap-4">
+              <div className="relative z-10 pt-6 border-t border-[#FFFFFF]/15 flex items-center justify-between gap-4 pr-14">
                 <a
                   href="#visit"
                   onClick={handleVisitLinkClick}

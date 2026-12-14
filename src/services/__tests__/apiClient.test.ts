@@ -44,4 +44,20 @@ describe('API Client Central Error Handling', () => {
       statusCode: 403
     });
   });
+
+  it('should classify HTML 200 OK fallback responses as NON_JSON_RESPONSE', async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'text/html; charset=utf-8' },
+      json: async () => {
+        throw new SyntaxError('Unexpected token <');
+      }
+    });
+
+    await expect(apiClient.get('/api/hymns')).rejects.toMatchObject({
+      code: 'NON_JSON_RESPONSE',
+      statusCode: 502
+    });
+  });
 });

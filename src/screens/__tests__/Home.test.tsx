@@ -104,7 +104,7 @@ describe('Home Screen Desktop Layout & Composition', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Bro David')).toBeInTheDocument();
+      expect(screen.getByText('Bro. David')).toBeInTheDocument();
     });
 
     const screenContainer = document.getElementById('member-home-screen');
@@ -115,7 +115,7 @@ describe('Home Screen Desktop Layout & Composition', () => {
     expect(greetingPanel).toBeInTheDocument();
     expect(greetingPanel).toHaveClass('border-[#E4E4E7]', 'bg-white');
 
-    expect(screen.getByText('Bro David')).toBeInTheDocument();
+    expect(screen.getByText('Bro. David')).toBeInTheDocument();
     expect(screen.getByText('Computer Science')).toBeInTheDocument();
     expect(screen.getByText('400 Level')).toBeInTheDocument();
     expect(screen.getAllByText('Bible Study')[0]).toBeInTheDocument();
@@ -277,5 +277,29 @@ describe('Home Screen Desktop Layout & Composition', () => {
     expect(screen.getByText('Fellowship Digital Services')).toBeInTheDocument();
     expect(document.getElementById('home-current-study-card')).toBeNull();
     expect(document.getElementById('home-community-column')).toBeNull();
+  });
+
+  it('formats Sis. [First Name] and uses authoritative firstName over surname-first full name', async () => {
+    vi.spyOn(bibleStudyService, 'getLatestStudy').mockResolvedValue(null as any);
+    vi.spyOn(eventsService, 'getEvents').mockResolvedValue([]);
+    vi.spyOn(announcementsService, 'getAnnouncements').mockResolvedValue([]);
+
+    render(
+      <MemoryRouter>
+        <Home
+          currentUser={{
+            ...mockUser,
+            name: 'Adebayo Grace',
+            firstName: 'Grace',
+            lastName: 'Adebayo',
+            gender: 'Female',
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Sis. Grace')).toBeInTheDocument();
+    });
   });
 });

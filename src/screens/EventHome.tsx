@@ -21,6 +21,7 @@ import { EventReminderModal } from '../components/events/EventReminderModal';
 import { EmptyState } from '../components/common/EmptyState';
 import { OfflineBanner } from '../components/common/OfflineBanner';
 import { LoadingState } from '../components/common/LoadingState';
+import { FestiveCornerGarland, FestiveWreath } from '../components/festive';
 
 interface EventHomeProps {
   isOfflineSimulated?: boolean;
@@ -176,13 +177,19 @@ export default function EventHome({
       )}
 
       {/* Page Header Introduction */}
-      <header className="events-header bg-[var(--color-surface)] border border-[var(--color-border)] p-4 sm:p-5 rounded-2xl shadow-2xs mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <header className="events-header relative overflow-hidden bg-[var(--color-surface)] border border-[var(--color-border)] p-4 sm:p-5 rounded-2xl shadow-2xs mb-4">
+        <FestiveCornerGarland
+          variant="light"
+          position="top-right"
+          className="absolute top-1 right-1 w-20 h-15 opacity-85"
+        />
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
               <span className="px-2.5 py-0.5 bg-[var(--color-primary-tint)] text-[var(--color-primary)] font-bold text-[10px] uppercase tracking-wider rounded-full border border-[var(--color-primary)]/20">
                 {EVENTS_CONTENT.header.badge}
               </span>
+              <FestiveWreath tone="light" className="w-5 h-5 shrink-0" />
             </div>
             <h1 className="text-xl sm:text-2xl font-bold font-serif text-[var(--color-text-primary)] tracking-tight">
               {EVENTS_CONTENT.header.title}

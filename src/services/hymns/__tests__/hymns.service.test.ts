@@ -116,6 +116,20 @@ describe('Hymns Service live-mode 404 fallback', () => {
     expect(categories).toContain('Advent & Expectation');
   });
 
+  it('falls back to prebundled SOP hymns when /api/hymns returns HTML instead of JSON', async () => {
+    vi.spyOn(apiClient, 'get').mockRejectedValue({
+      statusCode: 502,
+      code: 'NON_JSON_RESPONSE',
+      message: 'Server returned HTML instead of JSON',
+    });
+
+    const hymns = await hymnsService.getHymns();
+    expect(hymns.length).toBe(5);
+
+    const hymn = await hymnsService.getHymnByIdOrNumber('sop-1');
+    expect(hymn?.title).toBe('Come, Thou Long Expected Jesus');
+  });
+
   it('propagates unexpected 500 server errors when backend fails outside fallback codes', async () => {
     vi.spyOn(apiClient, 'get').mockRejectedValue({
       statusCode: 500,

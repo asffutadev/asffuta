@@ -101,7 +101,24 @@ export class ApiClient {
     if (!response.ok) {
       await this.handleErrorResponse(response);
     }
-    const result = await response.json();
+    const contentType = response.headers?.get?.('content-type') || '';
+    if (contentType.toLowerCase().includes('text/html')) {
+      throw {
+        statusCode: 502,
+        code: 'NON_JSON_RESPONSE',
+        message: 'Server returned HTML instead of JSON',
+      } as ApiError;
+    }
+    let result: any;
+    try {
+      result = await response.json();
+    } catch {
+      throw {
+        statusCode: 502,
+        code: 'NON_JSON_RESPONSE',
+        message: 'Server returned invalid or non-JSON response',
+      } as ApiError;
+    }
     if (result && result.success === false && result.error) {
       const error: ApiError = {
         statusCode: response.status || 400,

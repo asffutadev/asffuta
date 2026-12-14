@@ -8,6 +8,7 @@ import { EventItem } from '../../types';
 import { ImageWithFallback } from '../common/ImageWithFallback';
 import { Calendar, Clock, MapPin, Sparkles, Ban } from 'lucide-react';
 import { formatEventDate, formatEventTime } from '../../utils/eventDate';
+import { FestiveStringLights } from '../festive';
 
 interface EventHeroProps {
   event: EventItem;
@@ -32,6 +33,11 @@ export const EventHero: React.FC<EventHeroProps> = ({
       className="card-surface p-0 overflow-hidden hover:shadow-lg transition-all cursor-pointer group border-2 border-[var(--color-primary-tint)] mb-6 relative"
     >
       <div className="relative h-48 sm:h-64 w-full overflow-hidden bg-stone-900">
+        <FestiveStringLights
+          variant="dark"
+          density="compact"
+          className="absolute inset-x-0 top-0 h-8 z-20 opacity-90"
+        />
         {heroImage ? (
           <ImageWithFallback
             src={heroImage}

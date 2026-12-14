@@ -23,6 +23,11 @@ import { BibleStudyItem } from '../types';
 import { buildBibleStudyRoute } from '../config/bible.config';
 import { ImageWithFallback } from '../components/common/ImageWithFallback';
 import { useMediaPlacement } from '../hooks/useMediaPlacement';
+import {
+  FestiveCornerGarland,
+  FestiveStarMotif,
+  FestiveStringLights,
+} from '../components/festive';
 
 interface BibleStudyHomeProps {
   isOfflineSimulated?: boolean;
@@ -172,9 +177,25 @@ export default function BibleStudyHome({
 
       {/* SEMESTER THEME & THEME IMAGE HERO BANNER */}
       <section 
-        className="relative overflow-hidden rounded-2xl bg-[#5B0617] text-white p-6 sm:p-8 shadow-sm group" 
+        className="relative overflow-hidden rounded-2xl bg-[#5B0617] text-white p-6 pt-9 sm:p-8 sm:pt-11 shadow-sm group" 
         id="bible-study-hero-banner"
       >
+        <FestiveStringLights
+          variant="dark"
+          density="compact"
+          className="md:hidden absolute inset-x-0 top-0 h-8 z-20 opacity-95"
+        />
+        <FestiveStringLights
+          variant="dark"
+          density="full"
+          className="hidden md:block absolute inset-x-0 top-0 h-9 z-20 opacity-95"
+        />
+        <FestiveCornerGarland
+          variant="dark"
+          position="bottom-right"
+          className="absolute bottom-1.5 right-1.5 w-20 h-15 sm:w-24 sm:h-18 z-10 opacity-90"
+        />
+
         {/* Background Theme Image via placement public.bible-study.theme */}
         {themeAsset?.url && (
           <ImageWithFallback 
@@ -257,6 +278,7 @@ export default function BibleStudyHome({
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--color-primary)]">
                 <BookOpen className="w-4 h-4 text-[var(--color-primary)]" />
                 <span>Today's Bible Study</span>
+                <FestiveStarMotif className="w-3.5 h-3.5 text-[#B99A68] shrink-0" twinkle />
               </div>
 
               {currentStudy && (

@@ -1,6 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import Logo from '../../../components/Logo';
+import { FESTIVE_CONFIG } from '../../../config/festive.config';
+import {
+  FestiveDivider,
+  FestiveGiftCluster,
+  FestiveStringLights,
+  FestiveWreath,
+} from '../../../components/festive';
 
 interface SocialLinkConfig {
   platform: string;
@@ -110,8 +117,19 @@ export default function PublicFooter() {
   };
 
   return (
-    <footer id="public-footer" className="w-full bg-[#18181B] text-white py-16 sm:py-24 px-4 sm:px-6 lg:px-8 font-body-md scroll-mt-20">
-      <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-12 lg:gap-8">
+    <footer id="public-footer" className="relative overflow-hidden w-full bg-[#18181B] text-white py-16 sm:py-24 px-4 sm:px-6 lg:px-8 font-body-md scroll-mt-20">
+      <FestiveStringLights
+        variant="dark"
+        density="compact"
+        className="md:hidden absolute inset-x-0 top-0 h-9 opacity-90"
+      />
+      <FestiveStringLights
+        variant="dark"
+        density="full"
+        className="hidden md:block absolute inset-x-0 top-0 h-11 opacity-90"
+      />
+      <FestiveDivider variant="dark" className="max-w-7xl mx-auto mb-10 sm:mb-12" />
+      <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-12 lg:gap-8 relative z-10">
         
         <div className="lg:col-span-2 flex flex-col gap-4">
           <div className="flex items-center gap-2.5 mb-1">
@@ -208,9 +226,18 @@ export default function PublicFooter() {
         </div>
       </div>
       
-      <div className="max-w-7xl mx-auto mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row justify-between items-center gap-4 text-white/60 text-xs">
+      <div className="max-w-7xl mx-auto mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row justify-between items-center gap-4 text-white/60 text-xs relative z-10">
         <span>&copy; {currentYear} ASF FUTA. All rights reserved.</span>
-        <span>Powered by ASF FUTA</span>
+        {FESTIVE_CONFIG.enabled && (
+          <span className="inline-flex items-center gap-2 text-[#F7D774]/95 font-medium">
+            <FestiveWreath tone="dark" className="w-6 h-6 shrink-0" />
+            <span>{FESTIVE_CONFIG.footerSeasonalNote}</span>
+          </span>
+        )}
+        <div className="flex items-center gap-3">
+          <FestiveGiftCluster tone="dark" className="hidden lg:block w-14 h-10 opacity-90" />
+          <span>Powered by ASF FUTA</span>
+        </div>
       </div>
     </footer>
   );

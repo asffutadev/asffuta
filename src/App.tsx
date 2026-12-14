@@ -190,6 +190,7 @@ import NavigationDrawer from './components/NavigationDrawer';
 import PushOptInToast from './components/notifications/PushOptInToast';
 import { authService } from './services/auth/auth.service';
 import { APP_CONFIG } from './config/app.config';
+import { FESTIVE_CONFIG } from './config/festive.config';
 import { resolveSafePostAuthPath } from './utils/security';
 
 function AppContent() {
@@ -560,6 +561,19 @@ function AppContent() {
           <Header 
             onMenuClick={() => setIsDrawerOpen(true)} 
             unreadCount={unreadCount} 
+          />
+        )}
+
+        {/* Festive seasonal ribbon hairline on member hub screens (omitted on focused readers) */}
+        {!options.hideHeader && FESTIVE_CONFIG.enabled && (
+          <div
+            aria-hidden="true"
+            data-festive-component="member-shell-hairline"
+            className="h-[3px] w-full pointer-events-none shrink-0"
+            style={{
+              background:
+                'linear-gradient(90deg, #5B0617 0%, #B81D2B 18%, #D4AF37 36%, #0E553A 50%, #D4AF37 64%, #B81D2B 82%, #5B0617 100%)',
+            }}
           />
         )}
         

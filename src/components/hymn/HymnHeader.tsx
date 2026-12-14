@@ -3,8 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
-import { Sparkles, Volume2 } from 'lucide-react';
+import React from 'react';
 import { HymnItem } from '../../types';
 
 interface HymnHeaderProps {
@@ -13,67 +12,75 @@ interface HymnHeaderProps {
 }
 
 export default function HymnHeader({ hymn, className = '' }: HymnHeaderProps) {
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-
   return (
-    <div 
-      className={`text-center mb-10 pb-8 border-b border-[var(--color-border)] ${className}`}
+    <header
+      className={`text-center mb-8 sm:mb-10 pb-6 sm:pb-8 border-b border-[var(--color-border)] ${className}`}
       id="hymn-header-panel"
     >
-      <div className="flex items-center justify-center gap-2 mb-4">
-        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[var(--color-primary-tint)] text-[var(--color-primary)] font-serif font-bold text-xs border border-[var(--color-primary)]/25 tracking-wide shadow-2xs">
-          <span>SONG OF PRAISE</span>
-          <span>•</span>
-          <span>NO. {hymn.number}</span>
-        </span>
-        {hymn.isTodayService && (
-          <span className="text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full uppercase flex items-center gap-1">
-            <Sparkles className="w-3 h-3 text-amber-700" />
-            <span>Today's Service</span>
-          </span>
-        )}
+      <p className="hymn-number mb-2">
+        HYMN {hymn.number}
+      </p>
+
+      <div
+        className="text-5xl sm:text-6xl font-serif font-light text-[var(--color-primary)] tabular-nums leading-none mb-3 select-none"
+        aria-hidden="true"
+      >
+        {hymn.number}
       </div>
 
-      <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-bold text-[var(--color-text-primary)] mt-2 mb-3 tracking-tight">
+      <h1 className="hymn-title text-2xl sm:text-3xl md:text-4xl font-serif font-bold text-[var(--color-text-primary)] tracking-tight max-w-lg mx-auto text-balance">
         {hymn.title}
       </h1>
 
-      <div className="text-xs sm:text-sm text-[var(--color-text-secondary)] font-sans space-y-1.5 mt-3 max-w-md mx-auto">
-        <p className="font-semibold text-[var(--color-primary)] uppercase tracking-wider text-xs">
+      {/* Unboxed editorial metadata with typographic separators */}
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs sm:text-sm text-[var(--color-text-secondary)] font-sans max-w-md mx-auto">
+        <span className="font-medium text-[var(--color-primary)]">
           {hymn.category}
-        </p>
-
-        {hymn.author && (
-          <p className="italic text-sm">
-            Words: {hymn.author}
-          </p>
+        </span>
+        {hymn.isTodayService && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="font-medium text-[var(--color-text-primary)]">
+              Today's Service
+            </span>
+          </>
         )}
-
-        {(hymn.composer || hymn.meter || hymn.tune || hymn.keySignature) && (
-          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-[var(--color-text-light)] pt-1">
-            {hymn.composer && <span>Music: {hymn.composer}</span>}
-            {hymn.tune && <span>Tune: {hymn.tune}</span>}
-            {hymn.meter && <span>Meter: {hymn.meter}</span>}
-            {hymn.keySignature && <span>Key: {hymn.keySignature}</span>}
-          </div>
+        {hymn.stanzas?.length > 0 && (
+          <>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">
+              {hymn.stanzas.length} {hymn.stanzas.length === 1 ? 'verse' : 'verses'}
+            </span>
+          </>
         )}
       </div>
 
-      {/* Backend Audio Player Slot */}
+      {hymn.author && (
+        <p className="mt-1.5 text-xs sm:text-sm italic text-[var(--color-text-secondary)] font-serif">
+          Words: {hymn.author}
+        </p>
+      )}
+
+      {(hymn.composer || hymn.meter || hymn.tune || hymn.keySignature) && (
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-light)] mt-1.5">
+          {hymn.composer && <span>Music: {hymn.composer}</span>}
+          {hymn.tune && <span>Tune: {hymn.tune}</span>}
+          {hymn.meter && <span>Meter: {hymn.meter}</span>}
+          {hymn.keySignature && <span>Key: {hymn.keySignature}</span>}
+        </div>
+      )}
+
       {hymn.audioUrl && (
         <div className="mt-6 flex items-center justify-center" id="hymn-audio-player-container">
-          <audio 
-            src={hymn.audioUrl} 
-            controls 
-            className="h-10 w-full max-w-sm rounded-xl shadow-2xs"
-            onPlay={() => setIsPlayingAudio(true)}
-            onPause={() => setIsPlayingAudio(false)}
-            onEnded={() => setIsPlayingAudio(false)}
+          <audio
+            src={hymn.audioUrl}
+            controls
+            className="h-10 w-full max-w-sm rounded-full shadow-2xs"
           >
             Your browser does not support audio playback.
           </audio>
         </div>
       )}
-    </div>
+    </header>
   );
 }
