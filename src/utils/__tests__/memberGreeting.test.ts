@@ -6,8 +6,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   formatMemberGreetingName,
+  normalizeMemberFullName,
   resolvePrimaryFirstName,
-  setStoredPreferredGreetingName,
+  splitMemberName,
 } from '../memberGreeting';
 
 describe('memberGreeting utility', () => {
@@ -15,101 +16,67 @@ describe('memberGreeting utility', () => {
     localStorage.clear();
   });
 
-  it('returns Fellowship Member when user or name is missing', () => {
+  it('returns Fellowship Member when user or name is missing or blank', () => {
     expect(formatMemberGreetingName(null)).toBe('Fellowship Member');
     expect(formatMemberGreetingName({ id: '1', name: '   ' })).toBe('Fellowship Member');
   });
 
-  it('formats standard Firstname Lastname with authoritative gender honorifics', () => {
-    expect(
-      formatMemberGreetingName({ id: '1', name: 'Temiloluwa Afolabi', gender: 'Male' })
-    ).toBe('Bro. Temiloluwa');
-    expect(
-      formatMemberGreetingName({ id: '2', name: 'Grace Adebayo', gender: 'Female' })
-    ).toBe('Sis. Grace');
+  it('splits single-token, multi-word, and whitespace-padded names using the whitespace rule', () => {
+    expect(splitMemberName('Temiloluwa Afolabi')).toEqual({
+      firstName: 'Temiloluwa',
+      lastName: 'Afolabi',
+    });
+    expect(splitMemberName('Ada Grace Okafor')).toEqual({
+      firstName: 'Ada',
+      lastName: 'Grace Okafor',
+    });
+    expect(splitMemberName('Ada')).toEqual({
+      firstName: 'Ada',
+      lastName: '',
+    });
+    expect(splitMemberName('  Ada   Grace  Okafor  ')).toEqual({
+      firstName: 'Ada',
+      lastName: 'Grace Okafor',
+    });
+    expect(normalizeMemberFullName('  Ada   Grace  Okafor  ')).toBe('Ada Grace Okafor');
   });
 
-  it('never guesses gender from name when gender and honorific are absent', () => {
-    expect(formatMemberGreetingName({ id: '3', name: 'Grace Adebayo', gender: null })).toBe(
-      'Grace'
-    );
-    expect(formatMemberGreetingName({ id: '4', name: 'David Adebayo' })).toBe('David');
-  });
+  it('derives greeting strictly from first token of `name` (never capitalization heuristics or stale firstName)', () => {
+    expect(
+      resolvePrimaryFirstName({
+        id: '1',
+        name: '  AFOLABI   Temiloluwa  ',
+        firstName: 'StaleFirst',
+        lastName: 'StaleLast',
+      })
+    ).toBe('AFOLABI');
 
-  it('prefers explicit preferredName or structured firstName over surname-first full name', () => {
     expect(
       formatMemberGreetingName({
-        id: '5',
-        name: 'Afolabi Temiloluwa',
-        firstName: 'Temiloluwa',
-        lastName: 'Afolabi',
+        id: '2',
+        name: 'Temiloluwa Afolabi',
+        firstName: 'Different',
         gender: 'Male',
       })
     ).toBe('Bro. Temiloluwa');
 
     expect(
       formatMemberGreetingName({
-        id: '6',
-        name: 'Afolabi Temiloluwa',
-        preferredName: 'Temi',
-        gender: 'Male',
-      })
-    ).toBe('Bro. Temi');
-  });
-
-  it('handles Surname, Firstname and ALL-CAPS SURNAME Firstname formats', () => {
-    expect(
-      resolvePrimaryFirstName({ id: '7', name: 'Afolabi, Temiloluwa John' })
-    ).toBe('Temiloluwa');
-    expect(
-      formatMemberGreetingName({
-        id: '8',
-        name: 'AFOLABI Temiloluwa',
-        gender: 'Male',
-      })
-    ).toBe('Bro. Temiloluwa');
-    expect(
-      formatMemberGreetingName({
-        id: '9',
-        name: 'Afolabi Temiloluwa',
-        lastName: 'Afolabi',
+        id: '3',
+        name: '  Ada   Grace  Okafor  ',
         gender: 'Female',
       })
-    ).toBe('Sis. Temiloluwa');
+    ).toBe('Sis. Ada');
   });
 
-  it('prevents duplicate honorific prefixes when name already includes Bro. or Sis.', () => {
-    expect(
-      formatMemberGreetingName({
-        id: '10',
-        name: 'Bro. Segun Fafiolu (Alumni)',
-        gender: 'Male',
-      })
-    ).toBe('Bro. Segun');
-    expect(
-      formatMemberGreetingName({
-        id: '11',
-        name: 'Bro. Segun Fafiolu',
-        gender: null,
-      })
-    ).toBe('Bro. Segun');
-    expect(
-      formatMemberGreetingName({
-        id: '12',
-        name: 'Dr. Deborah Adeleke',
-        gender: 'Female',
-      })
-    ).toBe('Sis. Deborah');
+  it('falls back to legacy firstName only when `name` is missing/blank during rollout', () => {
+    expect(resolvePrimaryFirstName({ id: '4', name: '', firstName: '  Temiloluwa  ' })).toBe('Temiloluwa');
+    expect(formatMemberGreetingName({ id: '5', firstName: 'Temiloluwa', gender: null })).toBe('Temiloluwa');
   });
 
-  it('respects stored preferred greeting name when user id matches', () => {
-    setStoredPreferredGreetingName('usr-pref', 'Temiloluwa');
-    expect(
-      formatMemberGreetingName({
-        id: 'usr-pref',
-        name: 'Afolabi Temiloluwa',
-        gender: 'Male',
-      })
-    ).toBe('Bro. Temiloluwa');
+  it('omits Bro./Sis. honorific when gender is missing or unknown', () => {
+    expect(formatMemberGreetingName({ id: '6', name: 'Ada', gender: null })).toBe('Ada');
+    expect(formatMemberGreetingName({ id: '7', name: 'Temiloluwa Afolabi' })).toBe('Temiloluwa');
+    expect(formatMemberGreetingName({ id: '8', name: 'Temiloluwa Afolabi', gender: undefined })).toBe('Temiloluwa');
   });
 });

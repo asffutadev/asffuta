@@ -176,13 +176,17 @@ export function parseBibleReference(refString: string): BibleReference | null {
   const clean = refString.trim();
   if (!clean) return null;
 
+  const normalized = clean
+    .replace(/[–—]/g, '-')
+    .replace(/:\s+/g, ':');
+
   // Regular expression capturing book (with optional number prefix like '1 John'), chapter, and verse range
-  const regex = /^((?:[1-3]\s+)?[a-zA-Z\s\-]+?)\s+(\d+)(?::(\d+)(?:-(\d+))?)?$/i;
-  const match = clean.match(regex);
+  const regex = /^((?:[1-3]\s+)?[a-zA-Z\s.\-]+?)\s+(\d+)(?::(\d+)(?:-(\d+))?)?$/i;
+  const match = normalized.match(regex);
 
   if (!match) {
     // If it's just a book name
-    const norm = normalizeBookId(clean);
+    const norm = normalizeBookId(normalized);
     const bookObj = BIBLE_BOOKS_CATALOG.find(b => b.id === norm);
     if (bookObj) {
       return {
@@ -195,7 +199,7 @@ export function parseBibleReference(refString: string): BibleReference | null {
     return null;
   }
 
-  const bookPart = match[1].trim();
+  const bookPart = match[1].replace(/\.+$/, '').trim();
   const chapter = parseInt(match[2], 10);
   const verseStart = match[3] ? parseInt(match[3], 10) : undefined;
   const verseEnd = match[4] ? parseInt(match[4], 10) : (verseStart !== undefined ? verseStart : undefined);

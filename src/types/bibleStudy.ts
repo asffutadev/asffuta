@@ -21,6 +21,7 @@ export interface FrontMatterSection {
   type: 'foreword' | 'preface';
   title: string;
   text: string;
+  scriptureReferences?: ScriptureReference[];
   pageRange: PageProvenance;
   signatory: string | null;
   signatoryTitle: string | null;
@@ -31,6 +32,7 @@ export interface IntroductoryStudy {
   title: string;
   theme: string | null;
   textReferences: string[];
+  scriptureReferences?: ScriptureReference[];
   introduction: string | null;
   conclusion: string | null;
   memoryVerseRef: string | null;
@@ -242,6 +244,12 @@ export interface BibleStudySeries {
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface UpdateBibleStudySeriesRequest {
+  title?: string;
+  theme?: string | null;
+  academicSessionId?: string | null;
 }
 
 export type BibleStudyPublicationStatus = 'draft' | 'published' | 'archived';

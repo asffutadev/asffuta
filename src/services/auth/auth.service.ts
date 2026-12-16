@@ -8,10 +8,12 @@ import { isAuthorizedAdminRole, normalizeAdminRole, resolveUserAdminRoles } from
 import { APP_CONFIG } from '../../config/app.config';
 import { API_CONFIG } from '../../config/api.config';
 import { getDepartmentName, findDepartmentIdByName } from '../../config/departments.config';
-import { getStoredPreferredGreetingName } from '../../utils/memberGreeting';
+import { normalizeMemberFullName, splitMemberName } from '../../utils/memberGreeting';
 
 export interface RegisterPayload {
   name: string;
+  firstName?: string;
+  lastName?: string;
   email: string;
   password?: string;
   departmentId?: string;
@@ -45,11 +47,20 @@ class AuthService {
    * Note: membershipStatus and accountStatus are optional in auth contract and derived safely if absent.
    */
   normalizeUser(rawUser: any): UserProfile {
+    const normalizedRawName = normalizeMemberFullName(rawUser?.name);
+    const legacyFirst = typeof (rawUser?.firstName ?? rawUser?.first_name) === 'string'
+      ? normalizeMemberFullName(rawUser?.firstName ?? rawUser?.first_name)
+      : '';
+    const legacyLast = typeof (rawUser?.lastName ?? rawUser?.last_name) === 'string'
+      ? normalizeMemberFullName(rawUser?.lastName ?? rawUser?.last_name)
+      : '';
+    const resolvedName = normalizedRawName || normalizeMemberFullName([legacyFirst, legacyLast].filter(Boolean).join(' '));
+
     if (!APP_CONFIG.features.useMockServices) {
       const missing: string[] = [];
       if (!rawUser?.id) missing.push('id');
       if (!rawUser?.email) missing.push('email');
-      if (!rawUser?.name) missing.push('name');
+      if (!resolvedName) missing.push('name');
       if (!rawUser?.departmentId && !rawUser?.department) missing.push('departmentId');
       if (!rawUser?.academicLevel && !rawUser?.level) missing.push('academicLevel');
       if (!rawUser?.roles || !Array.isArray(rawUser.roles)) missing.push('roles (array)');
@@ -111,23 +122,7 @@ class AuthService {
       rawGender === 'male' ? 'Male' : rawGender === 'female' ? 'Female' : null;
 
     const resolvedId = rawUser?.id || `usr_${Date.now()}`;
-    const firstName =
-      typeof (rawUser?.firstName ?? rawUser?.first_name ?? rawUser?.givenName ?? rawUser?.given_name) === 'string'
-        ? (rawUser?.firstName ?? rawUser?.first_name ?? rawUser?.givenName ?? rawUser?.given_name).trim() || undefined
-        : undefined;
-    const lastName =
-      typeof (rawUser?.lastName ?? rawUser?.last_name ?? rawUser?.surname ?? rawUser?.familyName ?? rawUser?.family_name) === 'string'
-        ? (rawUser?.lastName ?? rawUser?.last_name ?? rawUser?.surname ?? rawUser?.familyName ?? rawUser?.family_name).trim() || undefined
-        : undefined;
-    const rawPreferred =
-      typeof (rawUser?.preferredName ?? rawUser?.preferred_name) === 'string'
-        ? (rawUser?.preferredName ?? rawUser?.preferred_name).trim()
-        : '';
-    const preferredName = rawPreferred || getStoredPreferredGreetingName(resolvedId) || undefined;
-    const honorific =
-      typeof (rawUser?.honorific ?? rawUser?.title ?? rawUser?.salutation) === 'string'
-        ? (rawUser?.honorific ?? rawUser?.title ?? rawUser?.salutation).trim() || undefined
-        : undefined;
+    const { firstName, lastName } = splitMemberName(resolvedName);
 
     const createdAt =
       typeof rawUser?.createdAt === 'string' && rawUser.createdAt.trim()
@@ -138,11 +133,9 @@ class AuthService {
 
     return {
       id: resolvedId,
-      name: rawUser?.name || '',
-      firstName,
-      lastName,
-      preferredName,
-      honorific,
+      name: resolvedName,
+      firstName: firstName || undefined,
+      lastName: lastName || undefined,
       email: rawUser?.email || '',
       departmentId: departmentId || undefined,
       department: departmentName,
@@ -195,9 +188,21 @@ class AuthService {
       throw error;
     }
 
+    const normalizedName = normalizeMemberFullName(payload.name);
+    if (!normalizedName) {
+      const error: any = new Error('Full name is required');
+      error.code = 'VALIDATION_ERROR';
+      throw error;
+    }
+    if (normalizedName.length > 255) {
+      const error: any = new Error('Full name must be 255 characters or fewer');
+      error.code = 'VALIDATION_ERROR';
+      throw error;
+    }
+
     const effectiveDuration: 4 | 5 = payload.programDurationYears === 5 ? 5 : 4;
     const requestPayload: any = {
-      name: payload.name.trim(),
+      name: normalizedName,
       email: payload.email.trim().toLowerCase(),
       password: payload.password,
       departmentId: effectiveDeptId,
@@ -404,7 +409,16 @@ class AuthService {
 
         const user = this.normalizeUser({
           id: `usr_${Date.now()}`,
-          name: email.startsWith('admin') ? 'ASF Admin' : (email.startsWith('president') ? 'Bro. President' : (email.startsWith('tech') ? 'Tech Administrator' : (email.startsWith('gensec') ? 'General Secretary' : 'Fellowship Member'))),
+          name: email.startsWith('admin')
+            ? 'Tunde Adeyemi'
+            : email.startsWith('president')
+            ? 'Samuel Ogunleye'
+            : email.startsWith('tech')
+            ? 'Daniel Balogun'
+            : email.startsWith('gensec')
+            ? 'Grace Okafor'
+            : 'Temiloluwa Afolabi',
+          gender: email.startsWith('gensec') ? 'Female' : 'Male',
           email: email,
           department: 'Computer Science',
           academicLevel: '400 Level',
@@ -547,7 +561,12 @@ class AuthService {
 
       const user = this.normalizeUser({
         id: `usr_${Date.now()}`,
-        name: email.startsWith('admin') ? 'ASF Admin' : (email.startsWith('president') ? 'Bro. President' : 'Fellowship Member'),
+        name: email.startsWith('admin')
+          ? 'Tunde Adeyemi'
+          : email.startsWith('president')
+          ? 'Samuel Ogunleye'
+          : 'Temiloluwa Afolabi',
+        gender: 'Male',
         email: email,
         department: 'Computer Science',
         academicLevel: '400 Level',
@@ -633,19 +652,21 @@ class AuthService {
           const rawData = await response.json();
           const rawUser = rawData?.data?.user || rawData?.data || rawData?.user || rawData;
           const cached = this.getCurrentUser();
-          const mergedRawUser = {
+          const mergedRawUser: Record<string, any> = {
             ...rawUser,
             gender: rawUser?.gender ?? cached?.gender,
-            firstName: rawUser?.firstName ?? rawUser?.first_name ?? cached?.firstName,
-            lastName: rawUser?.lastName ?? rawUser?.last_name ?? cached?.lastName,
-            preferredName: rawUser?.preferredName ?? rawUser?.preferred_name ?? cached?.preferredName,
-            honorific: rawUser?.honorific ?? rawUser?.title ?? cached?.honorific,
             roles: Array.isArray(rawUser?.roles) ? rawUser.roles : (cached?.roles || ['Member']),
             dashboards: rawUser?.dashboards ?? cached?.dashboards,
             executiveOffices: rawUser?.executiveOffices ?? cached?.executiveOffices,
             capabilities: rawUser?.capabilities ?? cached?.capabilities,
             createdAt: rawUser?.createdAt ?? rawUser?.created_at ?? cached?.createdAt,
           };
+          if (mergedRawUser.name) {
+            delete mergedRawUser.firstName;
+            delete mergedRawUser.lastName;
+            delete mergedRawUser.first_name;
+            delete mergedRawUser.last_name;
+          }
           const user = this.normalizeUser(mergedRawUser);
           localStorage.setItem(APP_CONFIG.storageKeys.userSession, JSON.stringify(user));
           return user;
@@ -683,17 +704,31 @@ class AuthService {
 
   /**
    * Update current user profile: PUT /api/users/profile
-   * Note: Subgroup cannot be modified via self profile updates. Subgroup is managed via PATCH /api/members/:id/subgroup.
+   * Note: Subgroup and gender cannot be modified via self profile updates.
+   * Always submits full `name` and never sends separate `firstName` / `lastName`.
    */
   async updateProfile(profile: Partial<UserProfile>): Promise<UserProfile> {
-    const {
-      subgroup,
-      preferredName: _preferredName,
-      firstName: _firstName,
-      lastName: _lastName,
-      honorific: _honorific,
-      ...allowedFields
-    } = profile as any;
+    const allowedFields: Record<string, any> = {};
+
+    if (profile.name !== undefined) {
+      const normalizedName = normalizeMemberFullName(profile.name);
+      if (!normalizedName) {
+        const error: any = new Error('Full name is required');
+        error.code = 'VALIDATION_ERROR';
+        throw error;
+      }
+      if (normalizedName.length > 255) {
+        const error: any = new Error('Full name must be 255 characters or fewer');
+        error.code = 'VALIDATION_ERROR';
+        throw error;
+      }
+      allowedFields.name = normalizedName;
+    }
+    if (profile.departmentId !== undefined) allowedFields.departmentId = profile.departmentId;
+    if (profile.department !== undefined) allowedFields.department = profile.department;
+    if (profile.academicLevel !== undefined) allowedFields.academicLevel = profile.academicLevel;
+    if (profile.phoneNumber !== undefined) allowedFields.phoneNumber = profile.phoneNumber;
+    if (profile.avatarUrl !== undefined) allowedFields.avatarUrl = profile.avatarUrl;
 
     if (!APP_CONFIG.features.useMockServices) {
       const response = await fetch(`${API_CONFIG.baseUrl}/users/profile`, {
@@ -721,26 +756,38 @@ class AuthService {
       const data = await response.json();
       const rawUser = data?.data?.user || data?.data || data?.user || data;
       const cached = this.getCurrentUser();
-      const mergedRawUser = {
+      const mergedRawUser: Record<string, any> = {
         ...rawUser,
+        id: rawUser?.id ?? cached?.id,
+        email: rawUser?.email ?? cached?.email,
+        departmentId: rawUser?.departmentId ?? cached?.departmentId,
+        department: rawUser?.department ?? cached?.department,
+        academicLevel: rawUser?.academicLevel ?? rawUser?.level ?? cached?.academicLevel,
+        level: rawUser?.level ?? rawUser?.academicLevel ?? cached?.level,
+        subgroup: rawUser?.subgroup ?? cached?.subgroup,
         gender: rawUser?.gender ?? cached?.gender,
-        firstName: rawUser?.firstName ?? rawUser?.first_name ?? cached?.firstName,
-        lastName: rawUser?.lastName ?? rawUser?.last_name ?? cached?.lastName,
-        preferredName: rawUser?.preferredName ?? rawUser?.preferred_name ?? profile.preferredName ?? cached?.preferredName,
-        honorific: rawUser?.honorific ?? rawUser?.title ?? cached?.honorific,
         roles: Array.isArray(rawUser?.roles) ? rawUser.roles : (cached?.roles || ['Member']),
         dashboards: rawUser?.dashboards ?? cached?.dashboards,
         executiveOffices: rawUser?.executiveOffices ?? cached?.executiveOffices,
         capabilities: rawUser?.capabilities ?? cached?.capabilities,
         createdAt: rawUser?.createdAt ?? rawUser?.created_at ?? cached?.createdAt,
       };
+      delete mergedRawUser.firstName;
+      delete mergedRawUser.lastName;
+      delete mergedRawUser.first_name;
+      delete mergedRawUser.last_name;
       const normalized = this.normalizeUser(mergedRawUser);
       localStorage.setItem(APP_CONFIG.storageKeys.userSession, JSON.stringify(normalized));
       return normalized;
     }
 
     const current = this.getCurrentUser();
-    const merged = { ...(current || {}), ...profile };
+    const merged: Record<string, any> = { ...(current || {}), ...allowedFields };
+    if (allowedFields.academicLevel) {
+      merged.level = allowedFields.academicLevel;
+    }
+    delete merged.firstName;
+    delete merged.lastName;
     const normalized = this.normalizeUser(merged);
     localStorage.setItem(APP_CONFIG.storageKeys.userSession, JSON.stringify(normalized));
     return normalized;

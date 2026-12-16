@@ -12,6 +12,7 @@ import { authService } from '../services/auth/auth.service';
 import { UserProfile } from '../types';
 import { departmentService, Department } from '../services/departments/department.service';
 import { CANONICAL_SUBGROUPS } from '../config/subgroups.config';
+import { normalizeMemberFullName } from '../utils/memberGreeting';
 
 interface RegisterProps {
   onLoginSuccess: (user: UserProfile) => void;
@@ -89,11 +90,16 @@ export default function Register({ onLoginSuccess }: RegisterProps) {
     setError('');
 
     // Field Validation
-    const trimmedName = name.trim();
+    const normalizedName = normalizeMemberFullName(name);
     const trimmedEmail = email.trim();
 
-    if (!trimmedName) {
+    if (!normalizedName) {
       setError('Please enter your full name.');
+      return;
+    }
+
+    if (normalizedName.length > 255) {
+      setError('Full name must be 255 characters or fewer.');
       return;
     }
 
@@ -135,7 +141,7 @@ export default function Register({ onLoginSuccess }: RegisterProps) {
       // Direct registration call creating an active member account (default to 4 for non-undergraduates)
       const effectiveDuration: 4 | 5 = isUndergraduate ? (Number(programDurationYears) === 5 ? 5 : 4) : 4;
       const response = await authService.register({
-        name: trimmedName,
+        name: normalizedName,
         email: trimmedEmail,
         password: password,
         departmentId: departmentId,
@@ -202,27 +208,20 @@ export default function Register({ onLoginSuccess }: RegisterProps) {
               </span>
             </div>
 
-            {/* Full Name */}
-            <div className="space-y-1">
-              <Input
-                id="register-name-input"
-                label="Full Name *"
-                type="text"
-                autoComplete="name"
-                autoCapitalize="words"
-                placeholder="First Name Surname (e.g. Temiloluwa Afolabi)"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                leadingIcon={User}
-                disabled={isLoading}
-                showClearButton={true}
-                onClear={() => setName('')}
-                aria-describedby="register-name-hint"
-              />
-              <p className="text-[11px] text-[var(--color-text-secondary)] pl-0.5" id="register-name-hint">
-                Enter your first name first (e.g. Temiloluwa Afolabi) so fellowship greetings address you properly.
-              </p>
-            </div>
+            <Input
+              id="register-name-input"
+              label="Full Name *"
+              type="text"
+              autoComplete="name"
+              autoCapitalize="words"
+              placeholder="First Name Surname (e.g. Temiloluwa Afolabi)"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              leadingIcon={User}
+              disabled={isLoading}
+              showClearButton={true}
+              onClear={() => setName('')}
+            />
 
             {/* Email */}
             <Input

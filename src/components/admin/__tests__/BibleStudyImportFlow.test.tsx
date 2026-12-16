@@ -48,6 +48,18 @@ function buildSamplePreview(overrides: Partial<DocumentPreviewResponse> = {}): D
         type: 'foreword',
         title: 'Coordinator Foreword',
         text: 'Prepare hearts weekly.',
+        scriptureReferences: [{
+          raw: 'Psalm 23:1',
+          recognized: true,
+          bookId: 'psa',
+          bookName: 'Psalms',
+          chapter: 23,
+          verseStart: 1,
+          verseEnd: null,
+          confidenceStatus: 'high',
+          confidence: 1,
+          translationLabel: null,
+        }],
         pageRange: { startPage: 1, endPage: 1 },
         signatory: 'Bro. Samuel',
         signatoryTitle: 'Bible Study Sec.',
@@ -56,6 +68,18 @@ function buildSamplePreview(overrides: Partial<DocumentPreviewResponse> = {}): D
         type: 'preface',
         title: 'User Preface',
         text: 'Read passages in advance.',
+        scriptureReferences: [{
+          raw: 'John 3:16',
+          recognized: true,
+          bookId: 'jhn',
+          bookName: 'John',
+          chapter: 3,
+          verseStart: 16,
+          verseEnd: null,
+          confidenceStatus: 'high',
+          confidence: 1,
+          translationLabel: null,
+        }],
         pageRange: { startPage: 2, endPage: 2 },
         signatory: null,
         signatoryTitle: null,
@@ -66,6 +90,18 @@ function buildSamplePreview(overrides: Partial<DocumentPreviewResponse> = {}): D
         title: 'Introductory Vision',
         theme: 'Walk Worthy',
         textReferences: ['Colossians 1:10'],
+        scriptureReferences: [{
+          raw: 'Colossians 1:10',
+          recognized: true,
+          bookId: 'col',
+          bookName: 'Colossians',
+          chapter: 1,
+          verseStart: 10,
+          verseEnd: null,
+          confidenceStatus: 'high',
+          confidence: 1,
+          translationLabel: null,
+        }],
         introduction: 'Walking worthy of the Lord.',
         conclusion: 'Stand firm.',
         memoryVerseRef: 'Colossians 1:10',
@@ -325,7 +361,10 @@ describe('Admin Bible Study PDF Processing, Import Review, Series & Lesson Lifec
     expect(screen.getByTestId('front-matter-foreword')).toBeInTheDocument();
     expect(screen.getByTestId('front-matter-preface')).toBeInTheDocument();
     expect(screen.getByTestId('introductory-study-card')).toBeInTheDocument();
-    expect(screen.getByText(/uploadToNeon: false/i)).toBeInTheDocument();
+    expect(within(screen.getByTestId('front-matter-foreword')).getByText('Psalm 23:1')).toBeInTheDocument();
+    expect(within(screen.getByTestId('front-matter-preface')).getByText('John 3:16')).toBeInTheDocument();
+    expect(within(screen.getByTestId('introductory-study-card')).getAllByText('Colossians 1:10')).toHaveLength(2);
+    expect(screen.getByText(/Review draft persisted in Neon/i)).toBeInTheDocument();
     expect(screen.getByText(/Minor OCR hyphen on page 5/i)).toBeInTheDocument();
     expect(screen.getByText(/Empty\/blank pages detected \(1\): Pages 10/i)).toBeInTheDocument();
 

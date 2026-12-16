@@ -180,11 +180,7 @@ export const AdminMediaLibrary: React.FC = () => {
         addAuditLog('Deleted Media Asset', asset.title, 'Removed from media library');
       }
     } catch (err: any) {
-      setActionError(
-        err?.statusCode === 404 || err?.statusCode === 405
-          ? 'Media deletion is not enabled on the backend API yet.'
-          : err?.message || 'Failed to delete media asset.'
-      );
+      setActionError(err?.message || 'Failed to delete media asset.');
     } finally {
       setDeletingId(null);
     }

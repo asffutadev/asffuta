@@ -8,10 +8,8 @@ import { UserRole } from './role';
 export interface UserProfile {
   id: string;
   name: string;
-  firstName?: string;
-  lastName?: string;
-  preferredName?: string;
-  honorific?: string;
+  firstName?: string | null;
+  lastName?: string | null;
   email: string;
   departmentId?: string; // Authoritative department identifier e.g. "computer-science"
   department?: string | null; // Display department name (nullable per backend contract)

@@ -48,6 +48,7 @@ import {
   NestedListItem,
   OriginalPdfInfo,
   ScriptureReference,
+  UpdateBibleStudySeriesRequest,
 } from '../../types';
 import { AcademicSession } from '../../types/academicSession';
 import { StudyOutlineUpload } from '../../components/admin/StudyOutlineUpload';
@@ -59,6 +60,7 @@ import {
 import { BibleStudyImportsPanel } from '../../components/admin/BibleStudyImportsPanel';
 import { BibleStudySeriesPanel } from '../../components/admin/BibleStudySeriesPanel';
 import { NestedStudyGuideEditor } from '../../components/admin/NestedStudyGuideEditor';
+import { SemesterThemePanel } from '../../components/admin/SemesterThemePanel';
 import { StudyDocumentViewer } from '../../components/bibleStudy/StudyDocumentViewer';
 import BibleReferenceOverlay, {
   OverlayReferenceInput,
@@ -70,6 +72,12 @@ export const AdminBibleStudyDashboard: React.FC = () => {
   const navigate = useNavigate();
   const outletContext = useOutletContext<AdminContextType | null>();
   const activeRole = outletContext?.activeRole || 'Publicity Coordinator';
+  const hasPermission = outletContext?.hasPermission ?? (() => true);
+  const canEditThemeText = Boolean(hasPermission('bibleStudy.edit'));
+  const canManageThemeBanner = Boolean(
+    hasPermission('media.edit') || hasPermission('media.upload')
+  );
+  const canViewMediaLibrary = Boolean(hasPermission('media.view'));
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('lessons');
   const [showAliasManager, setShowAliasManager] = useState(false);
@@ -82,6 +90,13 @@ export const AdminBibleStudyDashboard: React.FC = () => {
   const [lessonStatusFilter, setLessonStatusFilter] = useState<BibleStudyPublicationStatus | ''>('');
   const [isLoading, setIsLoading] = useState(true);
   const [mutatingLessonId, setMutatingLessonId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{
+    statusCode?: number;
+    code?: string;
+    message: string;
+    isAuthError?: boolean;
+    isForbidden?: boolean;
+  } | null>(null);
 
   // Import queue state
   const [imports, setImports] = useState<BibleStudyImport[]>([]);
@@ -227,16 +242,46 @@ export const AdminBibleStudyDashboard: React.FC = () => {
     setTimeout(() => setToastMsg(''), 4000);
   };
 
+  const isUnauthenticatedError = (err: any): boolean =>
+    err?.statusCode === 401 || err?.code === 'NO_SESSION' || err?.code === 'UNAUTHENTICATED';
+
+  const isForbiddenError = (err: any): boolean =>
+    err?.statusCode === 403 || err?.code === 'OFFICE_REQUIRED' || err?.code === 'PERMISSION_DENIED';
+
   const loadOutlines = useCallback(async (statusOverride?: BibleStudyPublicationStatus | '') => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const filterToUse = statusOverride !== undefined ? statusOverride : lessonStatusFilter;
       const data = await bibleStudyService.getStudies(
         filterToUse ? { status: filterToUse } : undefined
       );
       setStudies(data);
-    } catch (err) {
-      console.error('Failed to load Bible studies', err);
+    } catch (err: any) {
+      if (isUnauthenticatedError(err)) {
+        setLoadError({
+          statusCode: 401,
+          code: err?.code || 'NO_SESSION',
+          isAuthError: true,
+          message:
+            'Your administrative session is not active (401 NO_SESSION). Please sign in again to load and manage Bible studies.',
+        });
+      } else if (isForbiddenError(err)) {
+        setLoadError({
+          statusCode: 403,
+          code: err?.code || 'OFFICE_REQUIRED',
+          isForbidden: true,
+          message:
+            'Access restricted (403): Publicity Coordinator office access is required to view or manage Bible study drafts and imports.',
+        });
+      } else {
+        console.warn('Failed to load Bible studies:', err);
+        setLoadError({
+          statusCode: err?.statusCode,
+          code: err?.code,
+          message: err?.message || 'Unable to load Bible studies from the server. Please try again.',
+        });
+      }
     } finally {
       setIsLoading(false);
     }
@@ -254,8 +299,20 @@ export const AdminBibleStudyDashboard: React.FC = () => {
         });
         setImports(result.imports);
         setImportsMeta(result.meta);
-      } catch (err) {
-        console.warn('Failed to load imports queue:', err);
+      } catch (err: any) {
+        if (isUnauthenticatedError(err)) {
+          setLoadError((prev) =>
+            prev || {
+              statusCode: 401,
+              code: err?.code || 'NO_SESSION',
+              isAuthError: true,
+              message:
+                'Your administrative session is not active (401 NO_SESSION). Please sign in again to load and manage Bible studies.',
+            }
+          );
+        } else if (!isForbiddenError(err)) {
+          console.warn('Failed to load imports queue:', err);
+        }
       } finally {
         setIsLoadingImports(false);
       }
@@ -269,8 +326,20 @@ export const AdminBibleStudyDashboard: React.FC = () => {
       const result = await bibleStudyService.listSeries({ page, limit: 20 });
       setSeriesList(result.series);
       setSeriesMeta(result.meta);
-    } catch (err) {
-      console.warn('Failed to load Bible study series:', err);
+    } catch (err: any) {
+      if (isUnauthenticatedError(err)) {
+        setLoadError((prev) =>
+          prev || {
+            statusCode: 401,
+            code: err?.code || 'NO_SESSION',
+            isAuthError: true,
+            message:
+              'Your administrative session is not active (401 NO_SESSION). Please sign in again to load and manage Bible studies.',
+          }
+        );
+      } else if (!isForbiddenError(err)) {
+        console.warn('Failed to load Bible study series:', err);
+      }
     } finally {
       setIsLoadingSeries(false);
     }
@@ -870,6 +939,24 @@ export const AdminBibleStudyDashboard: React.FC = () => {
     }
   };
 
+  const handleUpdateSeries = async (
+    seriesId: string,
+    input: UpdateBibleStudySeriesRequest
+  ) => {
+    setMutatingSeriesId(seriesId);
+    try {
+      const updated = await bibleStudyService.updateSeries(seriesId, input);
+      setSeriesList((prev) => prev.map((series) => (series.id === seriesId ? { ...series, ...updated } : series)));
+      setSelectedSeriesDetail((prev) => (prev?.id === seriesId ? { ...prev, ...updated } : prev));
+      triggerToast(`Series "${updated.title}" updated.`);
+    } catch (err: any) {
+      triggerToast(err?.message || 'Failed to update series.');
+      throw err;
+    } finally {
+      setMutatingSeriesId(null);
+    }
+  };
+
   // Original PDF modal
   const handleViewOriginalPdf = async (study: BibleStudyItem) => {
     setPdfModalLesson(study);
@@ -1112,8 +1199,74 @@ export const AdminBibleStudyDashboard: React.FC = () => {
         </div>
       </section>
 
+      {/* Honest Session / Authorization / Fetch Error Banner */}
+      {loadError && (
+        <div
+          role="alert"
+          id="bs-load-error-banner"
+          className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+            loadError.isAuthError || loadError.isForbidden
+              ? 'bg-rose-50 border-rose-200 text-rose-900'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 text-[#5B0617] shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-bold text-sm">
+                {loadError.isAuthError
+                  ? 'Authentication Required (HTTP 401)'
+                  : loadError.isForbidden
+                  ? 'Access Restricted (HTTP 403)'
+                  : 'Unable to Load Bible Studies'}
+              </p>
+              <p>{loadError.message}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {loadError.isAuthError && (
+              <button
+                type="button"
+                onClick={() => navigate('/sign-in')}
+                className="px-3.5 py-2 rounded-xl bg-[#5B0617] hover:bg-[#7A1F2B] text-white font-bold cursor-pointer"
+                id="bs-auth-signin-btn"
+              >
+                Sign In
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                loadOutlines();
+                loadImports(1);
+                loadSeries(1);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-white border border-[#E4E4E7] hover:border-[#5B0617] text-[#18181B] font-bold cursor-pointer"
+              id="bs-load-retry-btn"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Optional Aliases Manager Accordion */}
       {showAliasManager && <StudyAliasManager />}
+
+      {/* Semester Theme & Banner Placement Panel */}
+      <SemesterThemePanel
+        seriesList={seriesList}
+        academicSessions={academicSessions}
+        isLoadingSeries={isLoadingSeries}
+        canEditThemeText={canEditThemeText}
+        canManageThemeBanner={canManageThemeBanner}
+        canViewMediaLibrary={canViewMediaLibrary}
+        onSeriesUpdated={async () => {
+          await loadSeries(seriesMeta.page);
+        }}
+        onOpenCreateSeries={() => setShowNewSeriesModal(true)}
+        onNotify={triggerToast}
+      />
 
       {/* PDF Multi-Study Upload Component */}
       <StudyOutlineUpload onUploadSuccess={handleUploadSuccess} />
@@ -1483,6 +1636,7 @@ export const AdminBibleStudyDashboard: React.FC = () => {
       {/* TAB 2: SERIES MANAGEMENT */}
       {activeTab === 'series' && (
         <BibleStudySeriesPanel
+          academicSessions={academicSessions}
           seriesList={seriesList}
           meta={seriesMeta}
           isLoading={isLoadingSeries}
@@ -1495,6 +1649,7 @@ export const AdminBibleStudyDashboard: React.FC = () => {
           onCloseDetail={() => setSelectedSeriesDetail(null)}
           onArchiveSeries={handleArchiveSeries}
           onRestoreSeries={handleRestoreSeries}
+          onUpdateSeries={handleUpdateSeries}
           onOpenManualSeriesModal={() => setShowNewSeriesModal(true)}
           onOpenLessonPreview={(lessonId) => navigate(`/bible-study/read/${lessonId}?preview=admin`)}
         />
