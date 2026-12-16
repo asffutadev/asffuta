@@ -23,6 +23,13 @@ export interface AdminMediaItem {
 
 export const ALLOWED_MEDIA_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const MAX_MEDIA_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB backend limit
+export const MEDIA_PLACEMENT_UPDATED_EVENT = 'asf:media-placement-updated';
+
+function emitMediaPlacementUpdated(key: string): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(MEDIA_PLACEMENT_UPDATED_EVENT, { detail: { key } }));
+  }
+}
 
 function formatMediaTitleFromUrl(url: string): string {
   if (!url) return 'Media Asset';
@@ -44,7 +51,9 @@ export function normalizeAdminMediaItem(rawInput: any): AdminMediaItem {
   return {
     id: String(raw.id || raw.assetId || raw.asset_id || url || `media-${Date.now()}`),
     url,
-    title: rawTitle ? String(rawTitle) : formatMediaTitleFromUrl(url),
+    title: rawTitle
+      ? String(rawTitle)
+      : String(raw.originalFilename || raw.original_filename || formatMediaTitleFromUrl(url)),
     format: raw.format || undefined,
     mimeType: raw.mimeType || raw.mime_type || undefined,
     bytes: typeof raw.bytes === 'number'
@@ -140,14 +149,14 @@ export class PublicMediaService {
 export class AdminMediaService {
   /**
    * List media assets from database.
-   * GET /api/media
+   * GET /api/media/assets
    */
   async getMediaAssets(): Promise<AdminMediaItem[]> {
     if (APP_CONFIG.features.useMockServices) {
       return [];
     }
 
-    const response = await apiClient.get<any>('/api/media');
+    const response = await apiClient.get<any>('/media/assets');
     const rawData = response?.data;
     const list = Array.isArray(rawData)
       ? rawData
@@ -164,7 +173,7 @@ export class AdminMediaService {
 
   /**
    * Upload a new media asset to the backend vault.
-   * POST /api/media/upload (multipart/form-data)
+   * POST /api/media/assets (multipart/form-data)
    */
   async uploadMediaAsset(
     file: File,
@@ -191,26 +200,97 @@ export class AdminMediaService {
 
     const formData = new FormData();
     formData.append('file', file);
-    if (metadata?.altText?.trim()) {
-      formData.append('altText', metadata.altText.trim());
-    }
-    if (metadata?.title?.trim()) {
-      formData.append('title', metadata.title.trim());
-    }
+    const altText = metadata?.altText?.trim() || metadata?.title?.trim();
+    if (altText) formData.append('altText', altText);
+    formData.append('category', 'General');
 
-    const response = await apiClient.post<any>('/api/media/upload', formData);
+    const response = await apiClient.post<any>('/media/assets', formData);
     return normalizeAdminMediaItem(response?.data);
   }
 
   /**
    * Delete a media asset by ID if supported by the backend.
-   * DELETE /api/media/:id
+   * DELETE /api/media/assets/:id
    */
   async deleteMediaAsset(id: string): Promise<void> {
     if (APP_CONFIG.features.useMockServices) {
       return;
     }
-    await apiClient.delete(`/api/media/${encodeURIComponent(id)}`);
+    await apiClient.delete(`/media/assets/${encodeURIComponent(id)}`);
+  }
+
+  async getPlacement(key: string): Promise<MediaPlacement> {
+    if (APP_CONFIG.features.useMockServices) {
+      return { key, asset: null };
+    }
+    const response = await apiClient.get<any>(`/media/placements/${encodeURIComponent(key)}`);
+    const raw = response?.data?.data || response?.data;
+    if (raw && typeof raw === 'object' && 'asset' in raw) {
+      return { key: raw.key || key, asset: raw.asset ?? null };
+    }
+    if (raw && typeof raw === 'object' && 'url' in raw) {
+      return { key, asset: raw as MediaAsset };
+    }
+    return { key, asset: null };
+  }
+
+  async assignPlacement(
+    key: string,
+    assetIdOrPayload: string | { assetId: string }
+  ): Promise<MediaAsset | null> {
+    const assetId =
+      typeof assetIdOrPayload === 'string'
+        ? assetIdOrPayload
+        : assetIdOrPayload?.assetId;
+    if (!key?.trim() || !assetId?.trim()) {
+      throw {
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        message: 'Placement key and assetId are required.',
+      };
+    }
+    if (APP_CONFIG.features.useMockServices) {
+      emitMediaPlacementUpdated(key);
+      return { id: assetId, url: '' };
+    }
+    const response = await apiClient.put<any>(
+      `/media/placements/${encodeURIComponent(key)}`,
+      { assetId }
+    );
+    const data = response?.data?.data || response?.data;
+    const asset: MediaAsset | null =
+      data && typeof data === 'object' && 'asset' in data
+        ? data.asset ?? null
+        : data && typeof data === 'object' && 'url' in data
+        ? (data as MediaAsset)
+        : null;
+    emitMediaPlacementUpdated(key);
+    return asset;
+  }
+
+  async removePlacement(key: string): Promise<void> {
+    if (!key?.trim()) return;
+    if (APP_CONFIG.features.useMockServices) {
+      emitMediaPlacementUpdated(key);
+      return;
+    }
+    try {
+      await apiClient.delete(`/media/placements/${encodeURIComponent(key)}`);
+      emitMediaPlacementUpdated(key);
+    } catch (err: any) {
+      if (err?.statusCode === 404 || err?.statusCode === 405) {
+        throw {
+          statusCode: err.statusCode,
+          code: 'PLACEMENT_ENDPOINT_UNAVAILABLE',
+          message: 'Media placement removal is not supported on this server.',
+        };
+      }
+      throw err;
+    }
+  }
+
+  async clearPlacement(key: string): Promise<void> {
+    return this.removePlacement(key);
   }
 }
 

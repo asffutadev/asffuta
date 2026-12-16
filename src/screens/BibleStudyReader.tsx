@@ -25,8 +25,13 @@ import {
   bibleStudyService,
   formatStudyDate,
   isNavigableScriptureReference,
+  isPublishedBibleStudy,
 } from '../services/bibleStudy/bibleStudy.service';
 import { bibleService } from '../services/bible/bible.service';
+import { authService } from '../services/auth/auth.service';
+import { APP_CONFIG } from '../config/app.config';
+import { computeEffectivePermissions } from '../data/adminData';
+import { resolveUserAdminRoles } from '../types/adminTypes';
 import {
   BibleStudyItem,
   BibleResolvedPassage,
@@ -41,6 +46,10 @@ import BibleReferenceLink, {
 } from '../components/bible/BibleReferenceLink';
 import StudyDocumentViewer from '../components/bibleStudy/StudyDocumentViewer';
 import NestedStudyGuideRenderer from '../components/bibleStudy/NestedStudyGuideRenderer';
+import { BIBLE_BOOKS_CATALOG, parseBibleReference } from '../config/bible.config';
+
+const INLINE_SCRIPTURE_FALLBACK_PATTERN =
+  /\b((?:[1-3]\s*)?(?:Genesis|Gen|Exodus|Exo|Exod|Leviticus|Lev|Numbers|Num|Deuteronomy|Deut|Joshua|Josh|Judges|Judg|Ruth|Samuel|Sam|Kings|Kgs|Chronicles|Chron|Chr|Ezra|Nehemiah|Neh|Esther|Esth|Job|Psalms?|Ps|Proverbs?|Prov|Ecclesiastes|Eccl|Song\s+of\s+Solomon|Isaiah|Isa|Jeremiah|Jer|Lamentations|Lam|Ezekiel|Ezek|Daniel|Dan|Hosea|Hos|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Zech|Malachi|Mal|Matthew|Matt|Mark|Luke|John|Acts|Romans|Rom|Corinthians|Cor|Galatians|Gal|Ephesians|Eph|Philippians|Phil|Colossians|Col|Thessalonians|Thess|Timothy|Tim|Titus|Philemon|Hebrews|Heb|James|Jas|Peter|Pet|Jude|Revelations?|Rev)\.?\s+\d+:\s*\d+(?:[–—\-]\d+)?)\b/gi;
 
 interface BibleStudyReaderProps {
   bookmarkedStudyIds: string[];
@@ -63,6 +72,7 @@ export default function BibleStudyReader({
 
   // Study state
   const [study, setStudy] = useState<BibleStudyItem | null>(null);
+  const [canAdminPreview, setCanAdminPreview] = useState(false);
   const [originalPdf, setOriginalPdf] = useState<OriginalPdfInfo | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -96,6 +106,34 @@ export default function BibleStudyReader({
     let isMounted = true;
     setIsLoading(true);
     setOriginalPdf(null);
+    setCanAdminPreview(false);
+
+    async function verifyCoordinatorPreviewAccess(): Promise<boolean> {
+      try {
+        const user = APP_CONFIG.features.useMockServices
+          ? authService.getCurrentUser()
+          : await authService.getMe();
+        if (!user) return false;
+
+        const adminRoles = resolveUserAdminRoles(user);
+        const hasRolePerm = adminRoles.some((role) => {
+          const perms = computeEffectivePermissions(role);
+          return Boolean(
+            perms['bibleStudy.edit'] || perms['bibleStudy.create'] || perms['bibleStudy.publish']
+          );
+        });
+        if (hasRolePerm) return true;
+
+        const capabilities = Array.isArray(user.capabilities) ? user.capabilities : [];
+        return capabilities.some((cap) =>
+          ['bibleStudy.edit', 'bibleStudy.create', 'bibleStudy.publish', 'bible_study_manage'].includes(
+            String(cap)
+          )
+        );
+      } catch {
+        return false;
+      }
+    }
 
     async function loadStudy() {
       if (!studyId || !studyId.trim()) {
@@ -111,15 +149,28 @@ export default function BibleStudyReader({
         if (!isMounted) return;
 
         // Enforce published-only visibility for member readers
-        const isUnpublished =
-          data &&
-          ((data.publicationStatus && data.publicationStatus !== 'published') ||
-            data.isPublished === false);
-        if (!data || (isUnpublished && !isAdminPreview)) {
+        const isUnpublished = Boolean(data && !isPublishedBibleStudy(data));
+        let verifiedPreview = false;
+
+        if (isUnpublished) {
+          if (!isAdminPreview) {
+            setStudy(null);
+            return;
+          }
+          verifiedPreview = await verifyCoordinatorPreviewAccess();
+          if (!isMounted) return;
+          if (!verifiedPreview) {
+            setStudy(null);
+            return;
+          }
+        }
+
+        if (!data) {
           setStudy(null);
           return;
         }
 
+        setCanAdminPreview(verifiedPreview);
         setStudy(data);
 
         // Fetch original archived PDF info if available
@@ -131,8 +182,16 @@ export default function BibleStudyReader({
         } catch {
           // Optional original PDF attachment
         }
-      } catch (err) {
-        console.error('Failed to load study outline:', err);
+      } catch (err: any) {
+        const isAuthErr =
+          err?.statusCode === 401 ||
+          err?.statusCode === 403 ||
+          err?.code === 'NO_SESSION' ||
+          err?.code === 'UNAUTHENTICATED' ||
+          err?.code === 'PERMISSION_DENIED';
+        if (!isAuthErr) {
+          console.warn('Failed to load study outline:', err);
+        }
         if (isMounted) setStudy(null);
       } finally {
         if (isMounted) setIsLoading(false);
@@ -253,15 +312,35 @@ export default function BibleStudyReader({
 
   // Helper to parse scripture references inside text and make them interactive in-screen overlays
   const renderTextWithRefs = (text: string, refs?: string[]) => {
-    const candidateRefs =
+    const blockedRefs = new Set(
+      (study?.scriptureReferences || [])
+        .filter((sr) => !isNavigableScriptureReference(sr))
+        .map((sr) => sr.raw.trim().toLowerCase())
+    );
+
+    const candidateSet = new Set<string>(
       refs && refs.length > 0
         ? refs
         : (study?.scriptureReferences || [])
             .filter((sr) => isNavigableScriptureReference(sr))
-            .map((sr) => sr.raw)
-            .filter(Boolean);
+            .map((sr) => sr.raw.trim())
+            .filter(Boolean)
+    );
 
-    if (!candidateRefs || candidateRefs.length === 0) return <span>{text}</span>;
+    // Also scan text for valid inline Scripture citations that may not be listed in study.scriptureReferences
+    const inlineMatches = text.match(INLINE_SCRIPTURE_FALLBACK_PATTERN) || [];
+    for (const m of inlineMatches) {
+      const cleaned = m.trim();
+      const lower = cleaned.toLowerCase();
+      if (blockedRefs.has(lower)) continue;
+      const parsed = parseBibleReference(cleaned);
+      if (parsed && BIBLE_BOOKS_CATALOG.some((b) => b.id === parsed.bookId)) {
+        candidateSet.add(cleaned);
+      }
+    }
+
+    const candidateRefs = Array.from(candidateSet).sort((a, b) => b.length - a.length);
+    if (candidateRefs.length === 0) return <span>{text}</span>;
 
     const escapedRefs = candidateRefs.map((r) => r.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&'));
     const regex = new RegExp(`(${escapedRefs.join('|')})`, 'gi');
@@ -445,7 +524,7 @@ export default function BibleStudyReader({
 
       {/* Main Study Reader Canvas */}
       <main className="flex-1 overflow-y-auto px-4 py-6 md:py-10" id="study-reader-workspace">
-        {isAdminPreview && study.publicationStatus !== 'published' && (
+        {canAdminPreview && !isPublishedBibleStudy(study) && (
           <div className="max-w-3xl mx-auto mb-4 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold text-center">
             Coordinator Draft Preview — this lesson is currently in {study.publicationStatus || 'draft'} status and hidden from members.
           </div>
@@ -865,16 +944,22 @@ export default function BibleStudyReader({
       )}
 
       {/* In-Screen Bible Reference Popup */}
-      <BibleReferenceOverlay
-        reference={overlayRef}
-        referenceObj={overlayObj}
-        isOpen={isOverlayOpen}
-        onClose={() => {
-          setIsOverlayOpen(false);
-          setOverlayObj(undefined);
-        }}
-        initialVersionId={activeVersionId}
-      />
+      {isOverlayOpen && (
+        <BibleReferenceOverlay
+          reference={overlayRef}
+          referenceObj={overlayObj}
+          isOpen={isOverlayOpen}
+          onClose={() => {
+            setIsOverlayOpen(false);
+            setOverlayObj(undefined);
+          }}
+          initialVersionId={
+            (overlayObj && 'translationLabel' in overlayObj && overlayObj.translationLabel) ||
+            (overlayObj && 'translationId' in overlayObj && overlayObj.translationId) ||
+            activeVersionId
+          }
+        />
+      )}
     </div>
   );
 }

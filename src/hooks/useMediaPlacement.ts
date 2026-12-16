@@ -3,13 +3,18 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect } from 'react';
-import { publicMediaService } from '../services/media/media.service';
+import { useState, useEffect, useCallback } from 'react';
+import { publicMediaService, MEDIA_PLACEMENT_UPDATED_EVENT } from '../services/media/media.service';
 import { MediaAsset } from '../types/media';
 
-export function useMediaPlacement(key: string): { asset: MediaAsset | null; loading: boolean } {
+export function useMediaPlacement(key: string): { asset: MediaAsset | null; loading: boolean; refetch: () => void } {
   const [asset, setAsset] = useState<MediaAsset | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const refetch = useCallback(() => {
+    setReloadTick((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -32,9 +37,23 @@ export function useMediaPlacement(key: string): { asset: MediaAsset | null; load
     return () => {
       isMounted = false;
     };
-  }, [key]);
+  }, [key, reloadTick]);
 
-  return { asset, loading };
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleUpdate = (event: Event) => {
+      const customEvent = event as CustomEvent<{ key?: string }>;
+      if (!customEvent.detail?.key || customEvent.detail.key === key) {
+        refetch();
+      }
+    };
+    window.addEventListener(MEDIA_PLACEMENT_UPDATED_EVENT, handleUpdate);
+    return () => {
+      window.removeEventListener(MEDIA_PLACEMENT_UPDATED_EVENT, handleUpdate);
+    };
+  }, [key, refetch]);
+
+  return { asset, loading, refetch };
 }
 
 export function useMediaPlacements(keys: string[]): { placements: Record<string, MediaAsset | null>; loading: boolean } {

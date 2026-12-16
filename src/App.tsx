@@ -10,6 +10,7 @@ import { announcementsService } from './services/announcements/announcements.ser
 import { useDevState, devStateStore } from './dev/simulations/devState';
 import { isAuthorizedAdminRole } from './types/adminTypes';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import { normalizeMemberFullName, splitMemberName } from './utils/memberGreeting';
 
 // Eager Core Screens
 import Home from './screens/Home';
@@ -193,6 +194,10 @@ import { APP_CONFIG } from './config/app.config';
 import { FESTIVE_CONFIG } from './config/festive.config';
 import { resolveSafePostAuthPath } from './utils/security';
 
+const BibleStudyDemoWorkspace = import.meta.env.DEV
+  ? React.lazy(() => import('./dev/bibleStudyDemo/BibleStudyDemoWorkspace'))
+  : null;
+
 function AppContent() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -266,9 +271,11 @@ function AppContent() {
   const [bookmarkedStudyIds, setBookmarkedStudyIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('asf_bookmarked_studies');
-      return saved ? JSON.parse(saved) : ['study-01'];
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return ['study-01'];
+      return [];
     }
   });
 
@@ -371,12 +378,27 @@ function AppContent() {
     localStorage.setItem('asf_notifications', JSON.stringify(notifications));
   }, [notifications]);
 
+  const withDerivedMemberName = (userObj: UserProfile): UserProfile => {
+    const normalizedName = normalizeMemberFullName(userObj.name || '');
+    const resolvedName =
+      normalizedName ||
+      [userObj.firstName, userObj.lastName].filter(Boolean).join(' ').trim();
+    const { firstName, lastName } = splitMemberName(resolvedName);
+    return {
+      ...userObj,
+      name: resolvedName,
+      firstName: firstName || undefined,
+      lastName: lastName || undefined,
+    };
+  };
+
   // Auth Action handlers
   const handleLoginSuccess = useCallback((userOrFields: UserProfile | {
     name: string;
     email: string;
     department: string;
     level: string;
+    gender?: 'Male' | 'Female' | null;
     subgroup?: string;
     role?: UserRole;
   }) => {
@@ -384,7 +406,7 @@ function AppContent() {
 
     if ('id' in userOrFields && userOrFields.id) {
       // It is already a full UserProfile object
-      profile = userOrFields as UserProfile;
+      profile = withDerivedMemberName(userOrFields as UserProfile);
     } else {
       let role: UserRole = userOrFields.role || 'Member';
       const lowerEmail = userOrFields.email.toLowerCase();
@@ -395,11 +417,12 @@ function AppContent() {
       }
 
       const levelStr = userOrFields.level || '400 Level';
-      profile = {
+      profile = withDerivedMemberName({
         id: `user_${Date.now()}`,
         name: userOrFields.name,
         email: userOrFields.email,
         department: userOrFields.department,
+        gender: userOrFields.gender ?? null,
         academicLevel: levelStr,
         level: levelStr,
         subgroup: userOrFields.subgroup,
@@ -408,7 +431,7 @@ function AppContent() {
         accountStatus: 'Active',
         membershipStatus: levelStr === 'Alumni' ? 'Alumni' : 'Active Student',
         isAlumni: levelStr === 'Alumni'
-      };
+      });
     }
 
     setCurrentUser(profile);
@@ -420,7 +443,7 @@ function AppContent() {
   }, []);
 
   const handleUpdateProfile = (updatedProfile: UserProfile) => {
-    setCurrentUser(updatedProfile);
+    setCurrentUser(withDerivedMemberName(updatedProfile));
   };
 
   const handleRoleChange = (newRole: UserRole) => {
@@ -443,25 +466,30 @@ function AppContent() {
     } else {
       // Auto-provision an active mock session for testing screen flows seamlessly
       const targetLevel = newRole === 'Alumni' ? 'Alumni' : '400 Level';
-      updatedUser = {
+      const isFemaleRole =
+        newRole === 'Publicity Coordinator' ||
+        newRole === 'General Secretary' ||
+        newRole === 'FS Student';
+      updatedUser = withDerivedMemberName({
         id: 'user_active_session',
         name: newRole === 'President / Executive' 
-          ? 'Temiloluwa Afolabi (President)' 
+          ? 'Temiloluwa Afolabi' 
           : newRole === 'Publicity Coordinator' 
-          ? 'Deborah Adeleke (Publicity)' 
+          ? 'Deborah Adeleke' 
           : newRole === 'VP / FS Coordinator' 
-          ? 'Emmanuel Olufemi (VP / FS)' 
+          ? 'Emmanuel Olufemi' 
           : newRole === 'General Secretary'
-          ? 'Grace Adebayo (Gen. Secretary)'
+          ? 'Grace Adebayo'
           : newRole === 'Bible Study Coordinator'
-          ? 'Samuel Ajayi (Bible Study)'
+          ? 'Samuel Ajayi'
           : newRole === 'FS Teacher' 
-          ? 'David Adeleke (FS Teacher)' 
+          ? 'David Adeleke' 
           : newRole === 'FS Student' 
-          ? 'Grace Joshua (FS Student)' 
+          ? 'Grace Joshua' 
           : newRole === 'Alumni' 
-          ? 'Bro. Segun Fafiolu (Alumni)' 
+          ? 'Segun Fafiolu' 
           : 'Temiloluwa Afolabi',
+        gender: isFemaleRole ? 'Female' : 'Male',
         email: newRole === 'President / Executive' 
           ? 'president@asf-futa.org' 
           : newRole === 'Publicity Coordinator' 
@@ -482,7 +510,7 @@ function AppContent() {
         accountStatus: 'Active',
         membershipStatus: targetLevel === 'Alumni' ? 'Alumni' : 'Active Student',
         isAlumni: newRole === 'Alumni'
-      };
+      });
     }
 
     setCurrentUser(updatedUser);
@@ -730,7 +758,12 @@ function AppContent() {
         path="/bookmarks" 
         element={renderLayout(
           <MemberLazyWrapper fallbackTitle="Unable to load Bookmarks" message="Loading Bookmarks...">
-            <BookmarksPage />
+            <BookmarksPage
+              bookmarkedStudyIds={bookmarkedStudyIds}
+              bookmarkedHymnIds={bookmarkedHymnIds}
+              onToggleBookmarkStudy={handleToggleBookmarkStudy}
+              onToggleBookmarkHymn={handleToggleBookmarkHymn}
+            />
           </MemberLazyWrapper>
         )} 
       />
@@ -1394,6 +1427,17 @@ function AppContent() {
         />
       </Route>
 
+
+      {import.meta.env.DEV && BibleStudyDemoWorkspace && (
+        <Route
+          path="/dev/bible-study-demo"
+          element={
+            <Suspense fallback={<MemberRouteLoadingFallback message="Loading Bible Study Demo..." />}>
+              <BibleStudyDemoWorkspace />
+            </Suspense>
+          }
+        />
+      )}
 
       {/* Fallback route redirection */}
       <Route path="*" element={<Navigate to="/" replace />} />

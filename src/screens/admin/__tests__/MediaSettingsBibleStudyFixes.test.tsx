@@ -118,6 +118,36 @@ describe('Admin Remediation: Media Vault, Bible Study Cleanup, Theme Mode & Noti
       expect(screen.getByText('Create Bible Study Series (Manual)')).toBeInTheDocument();
       expect(screen.getByText(/without uploading a syllabus PDF/i)).toBeInTheDocument();
     });
+
+    it('handles 401 NO_SESSION cleanly without console.error and renders Sign In / Retry alert banner', async () => {
+      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const unauthErr = {
+        statusCode: 401,
+        code: 'NO_SESSION',
+        message: 'Not authenticated',
+        details: null,
+      };
+      vi.spyOn(bibleStudyService, 'getStudies').mockRejectedValue(unauthErr);
+      vi.spyOn(bibleStudyService, 'listImports').mockRejectedValue(unauthErr);
+      vi.spyOn(bibleStudyService, 'listSeries').mockRejectedValue(unauthErr);
+      mockOutletContext = { activeRole: 'Publicity Coordinator' };
+
+      render(
+        <MemoryRouter>
+          <AdminBibleStudyDashboard />
+        </MemoryRouter>
+      );
+
+      const alertBanner = await screen.findByRole('alert');
+      expect(alertBanner).toHaveTextContent(/Authentication Required \(HTTP 401\)/i);
+      expect(alertBanner).toHaveTextContent(/401 NO_SESSION/i);
+      expect(document.getElementById('bs-auth-signin-btn')).toBeInTheDocument();
+      expect(document.getElementById('bs-load-retry-btn')).toBeInTheDocument();
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      fireEvent.click(document.getElementById('bs-auth-signin-btn')!);
+      expect(mockNavigate).toHaveBeenCalledWith('/sign-in');
+    });
   });
 
   describe('AdminSettings Light/Dark/System theme & truthful Notification Channels', () => {

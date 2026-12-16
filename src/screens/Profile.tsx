@@ -6,7 +6,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { UserProfile, UserRole } from '../types';
-import { APP_CONFIG } from '../config/app.config';
 import { 
   User, 
   Mail, 
@@ -20,11 +19,8 @@ import {
 } from 'lucide-react';
 import Input from '../components/common/Input';
 import { ImageWithFallback } from '../components/common/ImageWithFallback';
-import {
-  formatMemberGreetingName,
-  getStoredPreferredGreetingName,
-  setStoredPreferredGreetingName,
-} from '../utils/memberGreeting';
+import { authService } from '../services/auth/auth.service';
+import { formatMemberGreetingName, normalizeMemberFullName } from '../utils/memberGreeting';
 
 interface ProfileProps {
   currentUser: UserProfile | null;
@@ -51,42 +47,53 @@ export default function Profile({ currentUser, onUpdateProfile }: ProfileProps) 
 
   // Editable fields state
   const [name, setName] = useState(user.name);
-  const [preferredName, setPreferredName] = useState(
-    user.preferredName || getStoredPreferredGreetingName(user.id) || ''
-  );
   const [department, setDepartment] = useState(user.department || '');
   const [level, setLevel] = useState(user.academicLevel || user.level || '400 Level');
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl || '');
-  
+  const [isSaving, setIsSaving] = useState(false);
+
   const [toastMessage, setToastMessage] = useState('');
   const [isDragging, setIsDragging] = useState(false);
 
+  const normalizedPreviewName = normalizeMemberFullName(name);
   const previewGreeting = formatMemberGreetingName({
     ...user,
-    name,
-    preferredName: preferredName.trim() || undefined,
+    name: normalizedPreviewName,
   });
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanPreferred = preferredName.trim();
-    setStoredPreferredGreetingName(user.id, cleanPreferred);
-    
-    // Trigger update handler (excluding subgroup which is administered by leadership)
-    onUpdateProfile({
-      ...user,
-      name,
-      preferredName: cleanPreferred || undefined,
-      department,
-      academicLevel: level,
-      level: level,
-      avatarUrl: avatarUrl || undefined
-    });
+    if (isSaving) return;
 
-    setToastMessage('Profile details updated successfully!');
-    setTimeout(() => {
-      setToastMessage('');
-    }, 3000);
+    const normalizedName = normalizeMemberFullName(name);
+    if (!normalizedName) {
+      setToastMessage('Please enter your full name.');
+      setTimeout(() => setToastMessage(''), 4000);
+      return;
+    }
+    if (normalizedName.length > 255) {
+      setToastMessage('Full name must be 255 characters or fewer.');
+      setTimeout(() => setToastMessage(''), 4000);
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const savedProfile = await authService.updateProfile({
+        name: normalizedName,
+        department: department.trim() || undefined,
+        academicLevel: level,
+        avatarUrl: avatarUrl || undefined,
+      });
+      setName(savedProfile.name || normalizedName);
+      onUpdateProfile(savedProfile);
+      setToastMessage('Profile details updated successfully!');
+    } catch (error) {
+      setToastMessage(error instanceof Error ? error.message : 'Unable to update your profile.');
+    } finally {
+      setIsSaving(false);
+      setTimeout(() => setToastMessage(''), 4000);
+    }
   };
 
 
@@ -224,32 +231,34 @@ export default function Profile({ currentUser, onUpdateProfile }: ProfileProps) 
             id="profile-name"
             label="Full Name"
             type="text"
+            autoComplete="name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             leadingIcon={User}
             required
           />
           <p className="text-[11px] text-[var(--color-text-secondary)] ml-1">
-            Recommended format: First Name Surname (e.g. Temiloluwa Afolabi).
+            Dashboard greeting preview:{' '}
+            <span id="profile-greeting-preview" className="font-semibold text-[var(--color-primary)]">
+              {previewGreeting}
+            </span>
           </p>
         </div>
 
-        {/* Preferred Greeting First Name */}
-        <div className="space-y-1">
-          <Input
-            id="profile-preferred-name"
-            label="Preferred First Name (Optional)"
-            type="text"
-            placeholder="e.g. Temiloluwa"
-            value={preferredName}
-            onChange={(e) => setPreferredName(e.target.value)}
-            leadingIcon={User}
-            showClearButton={true}
-            onClear={() => setPreferredName('')}
-          />
-          <p className="text-[11px] text-[var(--color-text-secondary)] ml-1">
-            Dashboard greeting preview: <span className="font-semibold text-[var(--color-primary)]">{previewGreeting}</span>
-          </p>
+        {/* Gender (Read-only) */}
+        <div
+          className="bg-[var(--color-background)] p-3.5 rounded-xl border border-[var(--color-border)] flex items-center justify-between gap-3"
+          id="profile-gender-info"
+        >
+          <div>
+            <p className="text-xs font-semibold text-[var(--color-text-primary)]">Gender</p>
+            <p className="text-[11px] text-[var(--color-text-secondary)]">
+              Determines fellowship greeting title (Bro. / Sis.)
+            </p>
+          </div>
+          <span className="text-xs font-bold text-[var(--color-primary)] bg-[var(--color-surface)] px-2.5 py-1 rounded-lg border border-[var(--color-border)]">
+            {user.gender || 'Not specified'}
+          </span>
         </div>
 
         {/* Contact/Email (Read-only) */}
@@ -334,9 +343,10 @@ export default function Profile({ currentUser, onUpdateProfile }: ProfileProps) 
           type="submit"
           className="btn-primary w-full flex items-center justify-center gap-2"
           id="profile-save-btn"
+          disabled={isSaving}
         >
           <Save className="w-4 h-4" />
-          <span>Save Changes</span>
+          <span>{isSaving ? 'Saving…' : 'Save Changes'}</span>
         </button>
 
         {/* Public Website Link */}

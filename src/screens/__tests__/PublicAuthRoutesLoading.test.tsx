@@ -138,7 +138,9 @@ describe('Public and Authentication Route Code Splitting', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Create Member Account' })).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('e.g. Samuel Adebayo')).toBeInTheDocument();
+      expect(
+        screen.getByPlaceholderText('First Name Surname (e.g. Temiloluwa Afolabi)')
+      ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Create Active Account/i })).toBeInTheDocument();
     });
   });

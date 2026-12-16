@@ -23,7 +23,7 @@ import {
 import { UserProfile, BibleStudyItem, Announcement } from '../types';
 import { formatEventTime } from '../utils/eventDate';
 import { EventItem } from '../types/event';
-import { bibleStudyService } from '../services/bibleStudy/bibleStudy.service';
+import { bibleStudyService, isPublishedBibleStudy } from '../services/bibleStudy/bibleStudy.service';
 import { eventsService } from '../services/events/events.service';
 import { announcementsService } from '../services/announcements/announcements.service';
 import { useHolyEucharistStatus } from '../services/holyEucharist/holyEucharist.service';
@@ -66,7 +66,7 @@ export default function Home({ currentUser }: HomeProps) {
 
         if (!isMounted) return;
 
-        if (studyRes.status === 'fulfilled' && studyRes.value) {
+        if (studyRes.status === 'fulfilled' && studyRes.value && isPublishedBibleStudy(studyRes.value)) {
           setLatestStudy(studyRes.value);
         }
 

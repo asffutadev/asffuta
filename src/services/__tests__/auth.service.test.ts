@@ -441,14 +441,91 @@ describe('Auth Service', () => {
       expect(authService.getCurrentUser()?.id).toBe('usr_cached_offline');
     });
 
-    it('should extract firstName/lastName/preferredName and preserve cached gender across getProfile()', async () => {
+    it('should derive firstName/lastName from current name and preserve cached gender across getProfile()', async () => {
       localStorage.setItem(
         APP_CONFIG.storageKeys.userSession,
         JSON.stringify({
           id: 'usr_gender_keep',
-          name: 'Afolabi Temiloluwa',
+          name: '  Ada   Grace  Okafor  ',
+          firstName: 'StaleFirst',
+          lastName: 'StaleLast',
+          gender: 'Female',
+          email: 'ada@futa.edu.ng',
+          department: 'Computer Science',
+          academicLevel: '400 Level',
+          roles: ['Member'],
+        })
+      );
+
+      // Cached user derivation immediately ignores stale persisted firstName/lastName
+      const cached = authService.getCurrentUser();
+      expect(cached?.name).toBe('Ada Grace Okafor');
+      expect(cached?.firstName).toBe('Ada');
+      expect(cached?.lastName).toBe('Grace Okafor');
+
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            id: 'usr_gender_keep',
+            name: 'Temiloluwa Afolabi',
+            firstName: 'Temiloluwa',
+            lastName: 'Afolabi',
+            email: 'ada@futa.edu.ng',
+            department: 'Computer Science',
+            academicLevel: '400 Level',
+            roles: ['Member'],
+          },
+        }),
+      } as Response);
+
+      const profile = await authService.getProfile();
+      expect(profile?.gender).toBe('Female');
+      expect(profile?.name).toBe('Temiloluwa Afolabi');
+      expect(profile?.firstName).toBe('Temiloluwa');
+      expect(profile?.lastName).toBe('Afolabi');
+    });
+
+    it('should derive one-token, multi-word, and whitespace-collapsed names in normalizeUser and support legacy rollout payloads lacking name', () => {
+      const oneToken = authService.normalizeUser({
+        id: 'usr_1token',
+        email: 'ada@futa.edu.ng',
+        name: '   Ada   ',
+        department: 'Computer Science',
+        academicLevel: '200 Level',
+        roles: ['Member'],
+      });
+      expect(oneToken.name).toBe('Ada');
+      expect(oneToken.firstName).toBe('Ada');
+      expect(oneToken.lastName).toBeUndefined();
+
+      const legacyPayload = authService.normalizeUser({
+        id: 'usr_legacy_parts',
+        email: 'legacy@futa.edu.ng',
+        firstName: 'Grace',
+        lastName: 'Adebayo',
+        gender: 'Female',
+        department: 'Computer Science',
+        academicLevel: '300 Level',
+        roles: ['Member'],
+      });
+      expect(legacyPayload.name).toBe('Grace Adebayo');
+      expect(legacyPayload.firstName).toBe('Grace');
+      expect(legacyPayload.lastName).toBe('Adebayo');
+    });
+
+    it('should submit full name only on PUT /api/users/profile (omitting firstName/lastName/gender) and derive updated parts from response', async () => {
+      localStorage.setItem(
+        APP_CONFIG.storageKeys.userSession,
+        JSON.stringify({
+          id: 'usr_upd_1',
+          name: 'Temiloluwa Afolabi',
+          firstName: 'Temiloluwa',
+          lastName: 'Afolabi',
           gender: 'Male',
           email: 'temi@futa.edu.ng',
+          departmentId: 'computer-science',
           department: 'Computer Science',
           academicLevel: '400 Level',
           roles: ['Member'],
@@ -459,23 +536,37 @@ describe('Auth Service', () => {
         ok: true,
         status: 200,
         json: async () => ({
+          success: true,
           data: {
-            id: 'usr_gender_keep',
-            name: 'Afolabi Temiloluwa',
-            firstName: 'Temiloluwa',
-            lastName: 'Afolabi',
-            email: 'temi@futa.edu.ng',
-            department: 'Computer Science',
-            academicLevel: '400 Level',
-            roles: ['Member'],
+            name: 'Ada Grace Okafor',
+            firstName: 'Ada',
+            lastName: 'Grace Okafor',
           },
         }),
       } as Response);
 
-      const profile = await authService.getProfile();
-      expect(profile?.gender).toBe('Male');
-      expect(profile?.firstName).toBe('Temiloluwa');
-      expect(profile?.lastName).toBe('Afolabi');
+      const updated = await authService.updateProfile({
+        name: '  Ada   Grace  Okafor ',
+        firstName: 'ShouldBeIgnored',
+        lastName: 'ShouldBeIgnored',
+        gender: 'Female',
+      });
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      const [url, init] = (global.fetch as any).mock.calls[0];
+      expect(String(url)).toContain('/users/profile');
+      expect(init.method).toBe('PUT');
+      const sentBody = JSON.parse(String(init.body));
+      expect(sentBody).toEqual({ name: 'Ada Grace Okafor' });
+      expect('firstName' in sentBody).toBe(false);
+      expect('lastName' in sentBody).toBe(false);
+      expect('gender' in sentBody).toBe(false);
+
+      expect(updated.name).toBe('Ada Grace Okafor');
+      expect(updated.firstName).toBe('Ada');
+      expect(updated.lastName).toBe('Grace Okafor');
+      // Gender stays preserved as non-editable self-service field
+      expect(updated.gender).toBe('Male');
     });
   });
 

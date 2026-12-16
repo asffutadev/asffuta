@@ -13,8 +13,9 @@ import BibleStudyArchive from '../BibleStudyArchive';
 import { bibleStudyService } from '../../services/bibleStudy/bibleStudy.service';
 import { bibleService } from '../../services/bible/bible.service';
 import { publicMediaService } from '../../services/media/media.service';
+import { authService } from '../../services/auth/auth.service';
 import { APP_CONFIG } from '../../config/app.config';
-import { BibleStudyItem } from '../../types';
+import { BibleStudyItem, UserProfile } from '../../types';
 
 const mockNavigate = vi.fn();
 
@@ -234,7 +235,7 @@ describe('Member Bible Study Reader, Confidence Gating, Dynamic Translations & P
     expect(await screen.findByText(/Source file: manual\.pdf/i)).toBeInTheDocument();
   });
 
-  it('Scenario 16a: hides unpublished draft lessons from member readers unless ?preview=admin is present', async () => {
+  it('Scenario 16a: hides unpublished draft lessons from member readers and unverified ?preview=admin, allowing only verified coordinators', async () => {
     const draftStudy = buildPublishedStudy({
       id: 'study-draft-1',
       isPublished: false,
@@ -244,8 +245,8 @@ describe('Member Bible Study Reader, Confidence Gating, Dynamic Translations & P
     vi.spyOn(bibleStudyService, 'getStudyById').mockResolvedValue(draftStudy);
     vi.spyOn(bibleStudyService, 'getOriginalPdf').mockResolvedValue(null);
 
-    // Member route without ?preview=admin -> Not Found
-    const { unmount } = render(
+    // 1. Member route without ?preview=admin -> Not Found
+    const { unmount: unmountMember } = render(
       <MemoryRouter initialEntries={['/bible-study/read/study-draft-1']}>
         <Routes>
           <Route
@@ -263,9 +264,52 @@ describe('Member Bible Study Reader, Confidence Gating, Dynamic Translations & P
     );
 
     expect(await screen.findByText('Bible Study Outline Not Found')).toBeInTheDocument();
-    unmount();
+    unmountMember();
 
-    // Coordinator route with ?preview=admin -> Visible with preview banner
+    // 2. Non-coordinator (Member) trying ?preview=admin manually -> Still Not Found
+    vi.spyOn(authService, 'getMe').mockResolvedValueOnce({
+      id: 'u-member',
+      name: 'Plain Member',
+      email: 'member@futa.edu.ng',
+      role: 'Member',
+      roles: ['Member'],
+      department: 'Computer Science',
+      academicLevel: '200 Level',
+      membershipStatus: 'Active Student',
+    } as UserProfile);
+
+    const { unmount: unmountUnauth } = render(
+      <MemoryRouter initialEntries={['/bible-study/read/study-draft-1?preview=admin']}>
+        <Routes>
+          <Route
+            path="/bible-study/read/:studyId"
+            element={
+              <BibleStudyReader
+                bookmarkedStudyIds={[]}
+                onToggleBookmark={vi.fn()}
+                activeVersionId="kjv"
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Bible Study Outline Not Found')).toBeInTheDocument();
+    unmountUnauth();
+
+    // 3. Verified coordinator with ?preview=admin -> Visible with preview banner
+    vi.spyOn(authService, 'getMe').mockResolvedValueOnce({
+      id: 'u-pub',
+      name: 'Publicity Lead',
+      email: 'pub@futa.edu.ng',
+      role: 'Publicity Coordinator',
+      roles: ['Publicity Coordinator'],
+      department: 'Computer Science',
+      academicLevel: '400 Level',
+      membershipStatus: 'Active Student',
+    } as UserProfile);
+
     render(
       <MemoryRouter initialEntries={['/bible-study/read/study-draft-1?preview=admin']}>
         <Routes>

@@ -114,6 +114,13 @@ export const API_CONFIG = {
     content: {
       cms: '/content',
     },
+    media: {
+      base: '/media',
+      upload: '/media/upload',
+      detail: (id: string) => `/media/${encodeURIComponent(id)}`,
+      placements: '/media/placements',
+      placement: (key: string) => `/media/placements/${encodeURIComponent(key)}`,
+    },
     holyEucharist: {
       availability: '/holy-eucharist/availability',
       base: '/holy-eucharist',

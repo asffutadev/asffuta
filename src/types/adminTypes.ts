@@ -150,6 +150,9 @@ export function mapDashboardIdToAdminRole(dashboardId: string | null | undefined
   if (lower === 'publicity') {
     return 'Publicity Coordinator';
   }
+  if (lower === 'bible-study' || lower === 'bible_study' || lower === 'bible-study-coordinator') {
+    return 'Bible Study Coordinator';
+  }
   return null;
 }
 

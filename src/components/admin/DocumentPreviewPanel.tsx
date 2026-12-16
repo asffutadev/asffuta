@@ -140,6 +140,19 @@ const FrontMatterCard: React.FC<{ section: FrontMatterSection; label: string }> 
       )}
     </div>
     <p className="text-xs text-[#3F3F46] whitespace-pre-line leading-relaxed">{section.text}</p>
+    {Array.isArray(section.scriptureReferences) && section.scriptureReferences.length > 0 && (
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <strong className="text-[#18181B]">Scripture References:</strong>
+        {section.scriptureReferences.map((reference, index) => (
+          <span
+            key={`${reference.raw}-${index}`}
+            className="px-2 py-0.5 rounded bg-[#FAF8F5] border border-[#E4E4E7] text-[#5B0617] font-semibold text-[11px]"
+          >
+            {reference.raw}
+          </span>
+        ))}
+      </div>
+    )}
     {(section.signatory || section.signatoryTitle) && (
       <div className="pt-2 border-t border-[#E4E4E7]/70 text-[11px] text-[#52525B]">
         <strong className="text-[#18181B]">{section.signatory}</strong>
@@ -187,6 +200,20 @@ const IntroductoryStudyCard: React.FC<{ intro: IntroductoryStudy }> = ({ intro }
               className="px-2 py-0.5 rounded bg-white border border-[#E4E4E7] text-[#5B0617] font-semibold text-[11px]"
             >
               {ref}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {Array.isArray(intro.scriptureReferences) && intro.scriptureReferences.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <strong className="text-[#18181B]">Scripture References:</strong>
+          {intro.scriptureReferences.map((reference, index) => (
+            <span
+              key={`${reference.raw}-${index}`}
+              className="px-2 py-0.5 rounded bg-white border border-[#E4E4E7] text-[#5B0617] font-semibold text-[11px]"
+            >
+              {reference.raw}
             </span>
           ))}
         </div>
@@ -409,7 +436,7 @@ export const DocumentPreviewPanel: React.FC<DocumentPreviewPanelProps> = ({
                 : 'Cloudinary Archive Missing — Series Creation Blocked'}
             </p>
             <p className="text-[11px] opacity-90">
-              Preview only: <code className="font-mono">uploadToNeon: false</code> until accepted. Import ID:{' '}
+              Review draft persisted in Neon; final series and lessons are created only after acceptance. Import ID:{' '}
               <code className="font-mono font-bold">{preview.importId || 'pending'}</code>.
               {!hasCloudinaryArchive &&
                 ' Acceptance requires a valid Cloudinary PDF archive. Re-upload the manual PDF to proceed.'}

@@ -9,6 +9,7 @@ export const mockUsers: Record<string, UserProfile> = {
   member: {
     id: 'user_01',
     name: 'Temiloluwa Afolabi',
+    gender: 'Male',
     email: 'member@asf-futa.org',
     department: 'Computer Science',
     academicLevel: '400 Level',
@@ -23,6 +24,7 @@ export const mockUsers: Record<string, UserProfile> = {
   admin: {
     id: 'user_02',
     name: 'Brother Samuel Adebayo',
+    gender: 'Male',
     email: 'admin@asf-futa.org',
     department: 'Electrical Engineering',
     academicLevel: '500 Level',
@@ -37,6 +39,7 @@ export const mockUsers: Record<string, UserProfile> = {
   president: {
     id: 'user_03',
     name: 'Brother David Olatunji',
+    gender: 'Male',
     email: 'president@asf-futa.org',
     department: 'Mechanical Engineering',
     academicLevel: '500 Level',

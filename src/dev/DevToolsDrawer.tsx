@@ -20,7 +20,9 @@ import {
   GraduationCap, 
   Users, 
   Crown,
-  Check
+  Check,
+  BookOpen,
+  ExternalLink
 } from 'lucide-react';
 
 interface DevToolsDrawerProps {
@@ -323,6 +325,25 @@ export const DevToolsDrawer: React.FC<DevToolsDrawerProps> = ({ currentRole, onR
                 {devState.isEmptyStateSimulated ? 'ACTIVE' : 'OFF'}
               </button>
             </div>
+          </div>
+
+          {/* Dev Interactive Sandboxes */}
+          <div className="space-y-3 pt-3 border-t border-slate-800">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 font-mono">
+              Interactive Dev Sandboxes
+            </h4>
+            <a
+              href="/dev/bible-study-demo"
+              onClick={() => devStateStore.toggleDevDrawer()}
+              className="w-full py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/40 text-xs font-semibold flex items-center justify-between transition-colors"
+              id="dev-open-bible-study-demo-link"
+            >
+              <span className="flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Triumphant Believer Bible Study Demo</span>
+              </span>
+              <ExternalLink className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            </a>
           </div>
 
           {/* Local Storage & Cache Controls */}

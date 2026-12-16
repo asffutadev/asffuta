@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -13,8 +13,14 @@ import {
   ChevronRight,
   Bookmark,
   Archive,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
-import { bibleStudyService, formatStudyDate } from '../services/bibleStudy/bibleStudy.service';
+import {
+  bibleStudyService,
+  formatStudyDate,
+  isPublishedBibleStudy,
+} from '../services/bibleStudy/bibleStudy.service';
 import { BibleStudyItem } from '../types';
 import { buildBibleStudyRoute } from '../config/bible.config';
 import EmptyState from '../components/EmptyState';
@@ -28,31 +34,32 @@ export default function BibleStudyArchive({ bookmarkedStudyIds }: BibleStudyArch
   const [searchTerm, setSearchTerm] = useState('');
   const [studies, setStudies] = useState<BibleStudyItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadArchive = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await bibleStudyService.getStudies({ status: 'published' });
+      const published = (data || []).filter(isPublishedBibleStudy);
+      setStudies(published);
+    } catch (err: any) {
+      const isUnauth =
+        err?.statusCode === 401 || err?.code === 'NO_SESSION' || err?.code === 'UNAUTHENTICATED';
+      if (isUnauth) {
+        setError('Your session is not active (401 NO_SESSION). Please sign in to view the Bible Study archive.');
+      } else {
+        console.warn('Failed to load study archive:', err);
+        setError(err?.message || 'Unable to load the Bible Study archive. Please try again.');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    setIsLoading(true);
-
-    async function loadArchive() {
-      try {
-        const data = await bibleStudyService.getStudies({ status: 'published' });
-        if (!isMounted) return;
-        const published = (data || []).filter(
-          (s) => s.publicationStatus === 'published' || (!s.publicationStatus && s.isPublished !== false)
-        );
-        setStudies(published);
-      } catch (err) {
-        console.error('Failed to load study archive:', err);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    }
-
     loadArchive();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  }, [loadArchive]);
 
   const filteredStudies = studies.filter((study) => {
     const term = searchTerm.toLowerCase().trim();
@@ -71,7 +78,10 @@ export default function BibleStudyArchive({ bookmarkedStudyIds }: BibleStudyArch
   });
 
   return (
-    <div className="study-page select-none space-y-6 max-w-4xl mx-auto" id="bible-study-archive-screen">
+    <div
+      className="study-page select-none space-y-6 max-w-4xl mx-auto"
+      id="bible-study-archive-screen"
+    >
       {/* Back button */}
       <button
         type="button"
@@ -119,6 +129,30 @@ export default function BibleStudyArchive({ bookmarkedStudyIds }: BibleStudyArch
         <div className="flex flex-col items-center justify-center py-16 space-y-3">
           <div className="animate-spin rounded-full h-8 w-8 border-2 border-[var(--color-primary)] border-t-transparent" />
           <span className="text-xs text-[var(--color-text-secondary)]">Loading archive...</span>
+        </div>
+      ) : error ? (
+        <div
+          className="p-8 text-center bg-white border border-red-200 rounded-2xl space-y-3"
+          id="archive-error-state"
+        >
+          <div className="w-11 h-11 bg-red-50 rounded-full flex items-center justify-center mx-auto text-red-600 border border-red-100">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="font-bold text-sm text-[var(--color-text-primary)]">
+              Unable to Load Study Archive
+            </h3>
+            <p className="text-xs text-[var(--color-text-secondary)] max-w-sm mx-auto">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={loadArchive}
+            className="px-4 py-2 bg-white border border-[var(--color-border)] text-xs font-bold text-[var(--color-primary)] rounded-lg hover:bg-[var(--color-primary-tint)] transition-all cursor-pointer inline-flex items-center gap-1.5"
+            id="archive-retry-btn"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry</span>
+          </button>
         </div>
       ) : filteredStudies.length === 0 ? (
         <EmptyState

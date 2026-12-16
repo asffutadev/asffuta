@@ -279,19 +279,19 @@ describe('Home Screen Desktop Layout & Composition', () => {
     expect(document.getElementById('home-community-column')).toBeNull();
   });
 
-  it('formats Sis. [First Name] and uses authoritative firstName over surname-first full name', async () => {
+  it('formats Sis. / Bro. / untitled greeting strictly from name first token and gender', async () => {
     vi.spyOn(bibleStudyService, 'getLatestStudy').mockResolvedValue(null as any);
     vi.spyOn(eventsService, 'getEvents').mockResolvedValue([]);
     vi.spyOn(announcementsService, 'getAnnouncements').mockResolvedValue([]);
 
-    render(
+    const { rerender } = render(
       <MemoryRouter>
         <Home
           currentUser={{
             ...mockUser,
-            name: 'Adebayo Grace',
-            firstName: 'Grace',
-            lastName: 'Adebayo',
+            name: '  Ada   Grace  Okafor  ',
+            firstName: 'Stale',
+            lastName: 'Ignored',
             gender: 'Female',
           }}
         />
@@ -299,7 +299,24 @@ describe('Home Screen Desktop Layout & Composition', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Sis. Grace')).toBeInTheDocument();
+      expect(screen.getByText('Sis. Ada')).toBeInTheDocument();
     });
+
+    rerender(
+      <MemoryRouter>
+        <Home
+          currentUser={{
+            ...mockUser,
+            name: 'Ada',
+            gender: null,
+          }}
+        />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Ada')).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Bro\.|Sis\./)).toBeNull();
   });
 });

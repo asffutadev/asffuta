@@ -64,16 +64,18 @@ export default function WelcomeBack({ onLoginSuccess }: WelcomeBackProps) {
           token,
         });
 
-        const authenticatedUser = response.user;
+        let authenticatedUser = response.user;
 
         // Overlay state fields if user customized them during sign-up/sign-in
-        if (stateData.name) authenticatedUser.name = stateData.name;
-        if (stateData.department) authenticatedUser.department = stateData.department;
-        if (stateData.level) {
-          authenticatedUser.academicLevel = stateData.level;
-          authenticatedUser.level = stateData.level;
+        if (stateData.name || stateData.department || stateData.level || stateData.subgroup) {
+          authenticatedUser = authService.normalizeUser({
+            ...authenticatedUser,
+            ...(stateData.name ? { name: stateData.name } : {}),
+            ...(stateData.department ? { department: stateData.department } : {}),
+            ...(stateData.level ? { academicLevel: stateData.level, level: stateData.level } : {}),
+            ...(stateData.subgroup ? { subgroup: stateData.subgroup } : {}),
+          });
         }
-        if (stateData.subgroup) authenticatedUser.subgroup = stateData.subgroup;
 
         if (!isSubscribed) return;
 

@@ -32,6 +32,7 @@ import {
   ScriptureReference,
   SectionAliasItem,
   UpdateBibleStudyLessonRequest,
+  UpdateBibleStudySeriesRequest,
 } from '../../types';
 import { mockBibleStudies } from '../../data/bibleStudyData';
 import { parseBibleReference } from '../../config/bible.config';
@@ -119,6 +120,22 @@ export function isNavigableScriptureReference(ref?: Partial<ScriptureReference> 
     ref.recognized === true &&
     (ref.confidenceStatus === 'high' || ref.confidenceStatus === 'medium')
   );
+}
+
+/**
+ * Authoritative visibility check for member-facing Bible study readers and lists.
+ */
+export function isPublishedBibleStudy(study?: Partial<BibleStudyItem> | null): boolean {
+  if (!study) return false;
+  if (study.publicationStatus !== undefined && study.publicationStatus !== null) {
+    if (String(study.publicationStatus).toLowerCase() !== 'published') {
+      return false;
+    }
+  }
+  if (study.isPublished === false) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -1612,6 +1629,31 @@ export const bibleStudyService = {
       return { ...found };
     }
     const res = await apiClient.patch<any>(API_CONFIG.endpoints.bibleStudy.seriesRestore(id));
+    return normalizeBibleStudySeries(res.data?.data || res.data);
+  },
+
+  /**
+   * PATCH /api/bible-study/series/:id
+   */
+  async updateSeries(
+    id: string,
+    input: UpdateBibleStudySeriesRequest
+  ): Promise<BibleStudySeries> {
+    if (APP_CONFIG.features.useMockServices) {
+      const found = mockSeriesList.find((series) => series.id === id);
+      if (!found) {
+        throw { statusCode: 404, code: 'SERIES_NOT_FOUND', message: 'Series not found.' } as ApiError;
+      }
+      if (input.title !== undefined) found.title = input.title;
+      if (input.theme !== undefined) found.theme = input.theme;
+      if (input.academicSessionId !== undefined) found.academicSessionId = input.academicSessionId;
+      return { ...found };
+    }
+
+    const res = await apiClient.patch<any>(
+      API_CONFIG.endpoints.bibleStudy.seriesDetail(id),
+      input
+    );
     return normalizeBibleStudySeries(res.data?.data || res.data);
   },
 

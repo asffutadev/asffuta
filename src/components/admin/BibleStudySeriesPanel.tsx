@@ -7,17 +7,26 @@ import React from 'react';
 import {
   Archive,
   Calendar,
+  Check,
+  Edit3,
   Eye,
   FolderKanban,
   Loader2,
   Plus,
   RefreshCw,
   RotateCcw,
+  X,
 } from 'lucide-react';
-import { BibleStudySeries, BibleStudySeriesDetail } from '../../types';
+import { AcademicSession } from '../../types/academicSession';
+import {
+  BibleStudySeries,
+  BibleStudySeriesDetail,
+  UpdateBibleStudySeriesRequest,
+} from '../../types';
 import { formatStudyDate } from '../../services/bibleStudy/bibleStudy.service';
 
 interface BibleStudySeriesPanelProps {
+  academicSessions: AcademicSession[];
   seriesList: BibleStudySeries[];
   meta: { total: number; page: number; limit: number };
   isLoading: boolean;
@@ -30,6 +39,7 @@ interface BibleStudySeriesPanelProps {
   onCloseDetail: () => void;
   onArchiveSeries: (seriesId: string) => Promise<void>;
   onRestoreSeries: (seriesId: string) => Promise<void>;
+  onUpdateSeries: (seriesId: string, input: UpdateBibleStudySeriesRequest) => Promise<void>;
   onOpenManualSeriesModal: () => void;
   onOpenLessonPreview: (lessonId: string) => void;
 }
@@ -42,6 +52,7 @@ const SERIES_STATUS_BADGE: Record<string, string> = {
 };
 
 export const BibleStudySeriesPanel: React.FC<BibleStudySeriesPanelProps> = ({
+  academicSessions,
   seriesList,
   meta,
   isLoading,
@@ -54,10 +65,49 @@ export const BibleStudySeriesPanel: React.FC<BibleStudySeriesPanelProps> = ({
   onCloseDetail,
   onArchiveSeries,
   onRestoreSeries,
+  onUpdateSeries,
   onOpenManualSeriesModal,
   onOpenLessonPreview,
 }) => {
   const totalPages = Math.max(1, Math.ceil((meta.total || 0) / (meta.limit || 20)));
+  const [isEditingSeries, setIsEditingSeries] = React.useState(false);
+  const [editTitle, setEditTitle] = React.useState('');
+  const [editTheme, setEditTheme] = React.useState('');
+  const [editAcademicSessionId, setEditAcademicSessionId] = React.useState('');
+  const [editError, setEditError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setIsEditingSeries(false);
+    setEditError(null);
+  }, [selectedSeriesDetail?.id]);
+
+  const startEditingSeries = () => {
+    if (!selectedSeriesDetail) return;
+    setEditTitle(selectedSeriesDetail.title);
+    setEditTheme(selectedSeriesDetail.theme || '');
+    setEditAcademicSessionId(selectedSeriesDetail.academicSessionId || '');
+    setEditError(null);
+    setIsEditingSeries(true);
+  };
+
+  const saveSeries = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedSeriesDetail || editTitle.trim().length < 2) {
+      setEditError('Series title must contain at least two characters.');
+      return;
+    }
+    setEditError(null);
+    try {
+      await onUpdateSeries(selectedSeriesDetail.id, {
+        title: editTitle.trim(),
+        theme: editTheme.trim() || null,
+        academicSessionId: editAcademicSessionId || null,
+      });
+      setIsEditingSeries(false);
+    } catch (error: any) {
+      setEditError(error?.message || 'Failed to update series.');
+    }
+  };
 
   return (
     <div className="bg-white rounded-2xl border border-[#E4E4E7] p-5 sm:p-6 shadow-sm space-y-4" id="bs-series-panel">
@@ -112,22 +162,109 @@ export const BibleStudySeriesPanel: React.FC<BibleStudySeriesPanelProps> = ({
                   Starts {formatStudyDate(selectedSeriesDetail.startDate) || selectedSeriesDetail.startDate}
                 </span>
               </div>
-              <h3 className="font-serif font-bold text-base text-[#18181B] mt-1">
-                {selectedSeriesDetail.title}
-              </h3>
-              {selectedSeriesDetail.theme && (
+              {!isEditingSeries && (
+                <h3 className="font-serif font-bold text-base text-[#18181B] mt-1">
+                  {selectedSeriesDetail.title}
+                </h3>
+              )}
+              {!isEditingSeries && selectedSeriesDetail.theme && (
                 <p className="text-xs text-[#52525B]">Theme: {selectedSeriesDetail.theme}</p>
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={onCloseDetail}
-              className="text-xs font-bold text-[#5B0617] hover:underline cursor-pointer"
-            >
-              Close Detail
-            </button>
+            <div className="flex items-center gap-3">
+              {!isEditingSeries && (
+                <button
+                  type="button"
+                  onClick={startEditingSeries}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#5B0617] hover:underline cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  Edit series
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onCloseDetail}
+                className="text-xs font-bold text-[#5B0617] hover:underline cursor-pointer"
+              >
+                Close Detail
+              </button>
+            </div>
           </div>
+
+          {isEditingSeries && (
+            <form
+              onSubmit={saveSeries}
+              className="grid grid-cols-1 md:grid-cols-3 gap-3 p-3 rounded-xl bg-white border border-[#E4E4E7]"
+              aria-label="Edit Bible Study series"
+            >
+              <label className="text-xs font-semibold text-[#18181B]">
+                Series title
+                <input
+                  value={editTitle}
+                  onChange={(event) => setEditTitle(event.target.value)}
+                  maxLength={255}
+                  required
+                  className="mt-1 w-full p-2 rounded-lg border border-[#E4E4E7] text-xs font-normal"
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#18181B]">
+                Theme
+                <input
+                  value={editTheme}
+                  onChange={(event) => setEditTheme(event.target.value)}
+                  maxLength={255}
+                  className="mt-1 w-full p-2 rounded-lg border border-[#E4E4E7] text-xs font-normal"
+                />
+              </label>
+              <label className="text-xs font-semibold text-[#18181B]">
+                Academic session
+                <select
+                  value={editAcademicSessionId}
+                  onChange={(event) => setEditAcademicSessionId(event.target.value)}
+                  className="mt-1 w-full p-2 rounded-lg border border-[#E4E4E7] bg-white text-xs font-normal"
+                >
+                  <option value="">No academic session</option>
+                  {selectedSeriesDetail.academicSessionId &&
+                    !academicSessions.some((session) => session.id === selectedSeriesDetail.academicSessionId) && (
+                      <option value={selectedSeriesDetail.academicSessionId}>
+                        {selectedSeriesDetail.academicSessionId}
+                      </option>
+                    )}
+                  {academicSessions.map((session) => (
+                    <option key={session.id} value={session.id}>
+                      {session.name || session.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {editError && (
+                <p role="alert" className="md:col-span-3 text-xs text-rose-700">{editError}</p>
+              )}
+              <div className="md:col-span-3 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditingSeries(false);
+                    setEditError(null);
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#E4E4E7] text-xs font-bold text-[#52525B]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={mutatingSeriesId === selectedSeriesDetail.id}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#5B0617] text-white text-xs font-bold disabled:opacity-50"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  {mutatingSeriesId === selectedSeriesDetail.id ? 'Saving...' : 'Save series'}
+                </button>
+              </div>
+            </form>
+          )}
 
           <div className="space-y-2">
             <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#52525B]">
